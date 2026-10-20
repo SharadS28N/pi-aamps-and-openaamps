@@ -100,6 +100,47 @@ class SpotifyService {
   static final SpotifyService instance = SpotifyService._internal();
   SpotifyService._internal();
 
+  /// Obtains an anonymous Spotify Guest token without requiring Client ID/Secret (Spotube reverse-engineered approach)
+  Future<String?> getAnonymousToken() async {
+    try {
+      final resp = await http.get(
+        Uri.parse('https://open.spotify.com/get_access_token?reason=transport&productType=web_player'),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/122.0.0.0 Safari/537.36',
+        },
+      ).timeout(const Duration(seconds: 6));
+
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        return data['accessToken'] as String?;
+      }
+    } catch (e) {
+      debugPrint('Anonymous Spotify token error: $e');
+    }
+    return null;
+  }
+
+  /// Obtains user-scoped token via user's Spotify sp_dc cookie (Full Spotify Account Access)
+  Future<String?> getSpDcToken(String spDc) async {
+    try {
+      final resp = await http.get(
+        Uri.parse('https://open.spotify.com/get_access_token?reason=transport&productType=web_player'),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/122.0.0.0 Safari/537.36',
+          'Cookie': 'sp_dc=$spDc',
+        },
+      ).timeout(const Duration(seconds: 6));
+
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        return data['accessToken'] as String?;
+      }
+    } catch (e) {
+      debugPrint('Spotify sp_dc token error: $e');
+    }
+    return null;
+  }
+
   /// Authenticates with Spotify Client Credentials to obtain a Bearer token
   Future<String?> getClientCredentialsToken(String clientId, String clientSecret) async {
     try {

@@ -75,6 +75,7 @@ class _LyricsViewState extends State<LyricsView> {
     final data = await LyricsService.instance.getLyrics(
       widget.track.title,
       widget.track.artist,
+      track: widget.track,
     );
     if (mounted) {
       setState(() {

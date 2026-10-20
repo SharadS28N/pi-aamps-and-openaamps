@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../models/track.dart';
+import 'cloudflare_spotify_service.dart';
 
 class WordToken {
   final String word;
@@ -168,7 +170,7 @@ class LyricsService {
     return parsedLines;
   }
 
-  Future<LyricsData?> getLyrics(String title, String artist) async {
+  Future<LyricsData?> getLyrics(String title, String artist, {Track? track}) async {
     final cacheKey = '$title::$artist'.toLowerCase();
     if (_cache.containsKey(cacheKey)) {
       return _cache[cacheKey];
@@ -176,6 +178,36 @@ class LyricsService {
 
     final cleanTitle = _cleanQuery(title);
     final cleanArtist = _cleanQuery(artist);
+
+    // 0. Query Cloudflare Edge lyrics (Spotify & LRCLIB high-speed edge cache)
+    try {
+      final edgeTrack = track ??
+          Track(
+            id: '',
+            title: cleanTitle,
+            artist: cleanArtist,
+            album: '',
+            duration: Duration.zero,
+            artworkUrl: '',
+            streamUrl: '',
+          );
+      final edgeLines = await CloudflareSpotifyService.instance.fetchSyncedLyrics(edgeTrack);
+      if (edgeLines != null && edgeLines.isNotEmpty) {
+        final parsed = _parseLrc(edgeLines.join('\n'));
+        if (parsed.isNotEmpty) {
+          final res = LyricsData(
+            trackName: cleanTitle,
+            artistName: cleanArtist,
+            lines: parsed,
+            plainLyrics: parsed.map((l) => l.text).join('\n'),
+            isSynced: true,
+            hasTranslations: parsed.any((l) => l.translation != null),
+          );
+          _cache[cacheKey] = res;
+          return res;
+        }
+      }
+    } catch (_) {}
 
     // 1. Query LRCLIB API direct get
     try {

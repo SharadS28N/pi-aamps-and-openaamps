@@ -274,6 +274,24 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
             },
           ),
           IconButton(
+            icon: Icon(
+              Icons.motion_photos_on_rounded,
+              color: SettingsService.instance.enableSpotifyCanvas ? const Color(0xFF1DB954) : Colors.white38,
+            ),
+            tooltip: SettingsService.instance.enableSpotifyCanvas ? 'Spotify Canvas On' : 'Spotify Canvas Off',
+            onPressed: () {
+              setState(() {
+                SettingsService.instance.setEnableSpotifyCanvas(!SettingsService.instance.enableSpotifyCanvas);
+              });
+              AppAlert.show(
+                context,
+                SettingsService.instance.enableSpotifyCanvas ? 'Spotify Canvas enabled' : 'Spotify Canvas disabled',
+                icon: Icons.motion_photos_on_rounded,
+                isFullScreen: true,
+              );
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
             tooltip: 'Track Options',
             onPressed: () => _showTrackOptionsModal(context, track),
@@ -1002,6 +1020,60 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
   }
 
   Widget _buildBackgroundLayer(Track track) {
+    final canvasUrl = widget.audioService.currentCanvasUrl;
+    if (SettingsService.instance.enableSpotifyCanvas &&
+        ((canvasUrl != null && canvasUrl.isNotEmpty) || (track.canvasUrl != null && track.canvasUrl!.isNotEmpty))) {
+      final activeUrl = (canvasUrl != null && canvasUrl.isNotEmpty) ? canvasUrl : track.canvasUrl!;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildCanvasVisualLayer(activeUrl, track),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black.withValues(alpha: 0.35),
+                  Colors.black.withValues(alpha: 0.60),
+                  Colors.black.withValues(alpha: 0.90),
+                ],
+                stops: const [0.0, 0.45, 1.0],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 14,
+            right: 18,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1DB954).withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF1DB954).withValues(alpha: 0.35), width: 0.8),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.motion_photos_on_rounded, color: Color(0xFF1DB954), size: 11),
+                  SizedBox(width: 4),
+                  Text(
+                    'CANVAS',
+                    style: TextStyle(
+                      color: Color(0xFF1DB954),
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     final bg = SettingsService.instance.backgroundStyle;
     switch (bg) {
       case BackgroundStyle.pureBlack:
@@ -1113,6 +1185,23 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
           ],
         );
     }
+  }
+
+  Widget _buildCanvasVisualLayer(String url, Track track) {
+    return AnimatedBuilder(
+      animation: _vinylController,
+      builder: (context, child) {
+        final scale = 1.0 + (0.04 * (0.5 + 0.5 * (1 - (_vinylController.value * 2 - 1).abs())));
+        return Transform.scale(
+          scale: scale,
+          child: Image.network(
+            track.artworkUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => const ColoredBox(color: Color(0xFF000000)),
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildArtworkWidget(Track track) {

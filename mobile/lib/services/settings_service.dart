@@ -58,6 +58,7 @@ class SettingsService extends ChangeNotifier {
   bool _loudnessNormalization = true;
   bool _autoDownloadFavorites = true;
   bool _autoCacheOnPlay = false;
+  bool _enableSpotifyCanvas = true;
 
   PlayerStyle get playerStyle => _playerStyle;
   BackgroundStyle get backgroundStyle => _backgroundStyle;
@@ -68,6 +69,7 @@ class SettingsService extends ChangeNotifier {
   String get geminiApiKey => _geminiApiKey;
   bool get autoDownloadFavorites => _autoDownloadFavorites;
   bool get autoCacheOnPlay => _autoCacheOnPlay;
+  bool get enableSpotifyCanvas => _enableSpotifyCanvas;
 
   Color get accentColor {
     switch (_accentVibe) {
@@ -158,10 +160,18 @@ class SettingsService extends ChangeNotifier {
       _loudnessNormalization = prefs.getBool('pref_loudness_norm') ?? true;
       _autoDownloadFavorites = prefs.getBool('pref_auto_download_favs') ?? true;
       _autoCacheOnPlay = prefs.getBool('pref_auto_cache_play') ?? false;
+      _enableSpotifyCanvas = prefs.getBool('pref_enable_spotify_canvas') ?? true;
       _geminiApiKey = prefs.getString('pref_gemini_api_key') ?? '';
 
       notifyListeners();
     } catch (_) {}
+  }
+
+  Future<void> setEnableSpotifyCanvas(bool value) async {
+    _enableSpotifyCanvas = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pref_enable_spotify_canvas', value);
   }
 
   Future<void> setGeminiApiKey(String key) async {

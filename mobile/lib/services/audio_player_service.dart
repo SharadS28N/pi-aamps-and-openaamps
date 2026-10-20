@@ -16,6 +16,7 @@ import 'integration_service.dart';
 import 'download_service.dart';
 import 'settings_service.dart';
 import 'equalizer_service.dart';
+import 'cloudflare_spotify_service.dart';
 
 enum AudioTarget { phoneLocal, piSpeaker, partySession }
 
@@ -32,6 +33,9 @@ class AudioPlayerService extends ChangeNotifier {
   AudioTarget _target = AudioTarget.phoneLocal;
   Track? _currentTrack;
   bool _isLoading = false;
+  String? _currentCanvasUrl;
+
+  String? get currentCanvasUrl => _currentCanvasUrl;
 
   double _playbackSpeed = 1.0;
   double _pitch = 1.0;
@@ -569,6 +573,18 @@ class AudioPlayerService extends ChangeNotifier {
     _currentTrack = track;
     _isLoading = true;
 
+    // Asynchronously resolve Spotify Canvas video
+    _currentCanvasUrl = track.canvasUrl;
+    if (_currentCanvasUrl == null) {
+      CloudflareSpotifyService.instance.fetchCanvas(track.id).then((cUrl) {
+        if (cUrl != null && _currentTrack?.id == track.id) {
+          _currentCanvasUrl = cUrl;
+          _currentTrack = _currentTrack!.copyWith(canvasUrl: cUrl);
+          notifyListeners();
+        }
+      });
+    }
+
     // Update queue position
     final existingIdx = _queue.indexWhere((t) => t.id == track.id);
     if (existingIdx != -1) {
@@ -669,10 +685,21 @@ class AudioPlayerService extends ChangeNotifier {
         if (directCandidate != null) {
           streamData = StreamData(url: directCandidate, totalBytes: 0, container: 'mp4');
         } else {
-          streamData = await _ytService.getBestAudioStream(
-            track.id,
-            queryFallback: '${track.title} ${track.artist}',
-          );
+          // 1. Try Cloudflare Edge Stream Resolver (High-bitrate AAC 320kbps / OPUS)
+          final cfResult = await CloudflareSpotifyService.instance.resolveAudioStream(track);
+          if (cfResult != null && cfResult['stream_url'] != null) {
+            streamData = StreamData(
+              url: cfResult['stream_url']!,
+              totalBytes: 0,
+              container: cfResult['container'] ?? 'mp4',
+              codec: cfResult['codec'] ?? 'AAC 320kbps',
+            );
+          } else {
+            streamData = await _ytService.getBestAudioStream(
+              track.id,
+              queryFallback: '${track.title} ${track.artist}',
+            );
+          }
         }
 
         if (streamData == null) {

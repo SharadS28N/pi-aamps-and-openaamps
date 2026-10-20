@@ -24,6 +24,7 @@ class Track {
   final String mood;
   final double aiRecommendationScore;
   final String aiExplanation;
+  final String? canvasUrl;
 
   Track({
     required this.id,
@@ -51,6 +52,7 @@ class Track {
     String? mood,
     this.aiRecommendationScore = 0.0,
     this.aiExplanation = '',
+    this.canvasUrl,
   })  : energy = energy ?? _estimateEnergy(title, artist),
         valence = valence ?? _estimateValence(title, artist),
         danceability = danceability ?? 0.60,
@@ -154,6 +156,7 @@ class Track {
       mood: json['mood'],
       aiRecommendationScore: (json['ai_score'] as num?)?.toDouble() ?? 0.0,
       aiExplanation: json['ai_explanation'] ?? '',
+      canvasUrl: json['canvas_url'] as String?,
     );
   }
 
@@ -184,6 +187,7 @@ class Track {
       'mood': mood,
       'ai_score': aiRecommendationScore,
       'ai_explanation': aiExplanation,
+      'canvas_url': canvasUrl,
     };
   }
 
@@ -213,6 +217,7 @@ class Track {
     String? mood,
     double? aiRecommendationScore,
     String? aiExplanation,
+    String? canvasUrl,
   }) {
     return Track(
       id: id ?? this.id,
@@ -240,6 +245,7 @@ class Track {
       mood: mood ?? this.mood,
       aiRecommendationScore: aiRecommendationScore ?? this.aiRecommendationScore,
       aiExplanation: aiExplanation ?? this.aiExplanation,
+      canvasUrl: canvasUrl ?? this.canvasUrl,
     );
   }
 }

@@ -11,6 +11,8 @@ ENV/
 dist/
 build/
 reference/
+node_modules/
+.wrangler/
 
 # Database & Storage
 database/*.db

@@ -10,6 +10,7 @@ import '../widgets/equalizer_sheet.dart';
 import '../widgets/app_alert.dart';
 import '../services/update_service.dart';
 import 'ai/ai_studio_view.dart';
+import '../services/cloudflare_spotify_service.dart';
 
 class SettingsView extends StatefulWidget {
   final AudioPlayerService? audioService;
@@ -30,6 +31,8 @@ class _SettingsViewState extends State<SettingsView> {
   late AudioPlayerService _audio;
   late TextEditingController _customWallpaperInputCtrl;
   late TextEditingController _geminiKeyCtrl;
+  late TextEditingController _edgeUrlCtrl;
+  late TextEditingController _spDcCtrl;
 
   @override
   void initState() {
@@ -37,6 +40,8 @@ class _SettingsViewState extends State<SettingsView> {
     _audio = widget.audioService ?? AudioPlayerService();
     _customWallpaperInputCtrl = TextEditingController(text: _settings.customWallpaperUrl);
     _geminiKeyCtrl = TextEditingController(text: _settings.geminiApiKey);
+    _edgeUrlCtrl = TextEditingController(text: CloudflareSpotifyService.instance.edgeUrl);
+    _spDcCtrl = TextEditingController();
     _settings.addListener(_onSettingsChange);
   }
 
@@ -54,6 +59,8 @@ class _SettingsViewState extends State<SettingsView> {
     _settings.removeListener(_onSettingsChange);
     _customWallpaperInputCtrl.dispose();
     _geminiKeyCtrl.dispose();
+    _edgeUrlCtrl.dispose();
+    _spDcCtrl.dispose();
     super.dispose();
   }
 
@@ -763,7 +770,11 @@ class _SettingsViewState extends State<SettingsView> {
           ),
           const SizedBox(height: 28),
 
-          // Section 5: Autonomous Music Intelligence
+          // Section 5: Cloudflare Edge & Spotify Reverse-Engineering Architecture
+          _buildCloudflareSpotifySection(context),
+          const SizedBox(height: 28),
+
+          // Section 6: Autonomous Music Intelligence
           _buildAiIntelligenceSection(context),
           const SizedBox(height: 28),
 
@@ -772,6 +783,260 @@ class _SettingsViewState extends State<SettingsView> {
           const SizedBox(height: 32),
         ],
       ),
+    );
+  }
+
+  Widget _buildCloudflareSpotifySection(BuildContext context) {
+    final edgeService = CloudflareSpotifyService.instance;
+    final hasSpDc = edgeService.hasSpDcLogin;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'CLOUDFLARE EDGE & SPOTIFY ARCHITECTURE',
+          style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.2),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF141414),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF1DB954).withValues(alpha: 0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1DB954).withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.cloud_done_rounded, color: Color(0xFF1DB954), size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Cloudflare Deliberative Gateway',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                        Text(
+                          'Spotube Reverse-Engineered Edge Proxy',
+                          style: TextStyle(color: Color(0xFF1DB954), fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Direct edge-computed proxy running on Cloudflare Workers. Features anonymous Spotify web tokens, 320kbps AAC audio streams, 206 Partial Content proxying, Spotify Canvas looping visuals, and synchronized lyrics.',
+                style: TextStyle(color: Color(0xFFA1A1AA), fontSize: 12, height: 1.35),
+              ),
+              const SizedBox(height: 14),
+
+              // Edge URL Input
+              const Text(
+                'Edge Worker Endpoint',
+                style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1C1C24),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFF2C2C38)),
+                      ),
+                      child: TextField(
+                        controller: _edgeUrlCtrl,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        decoration: const InputDecoration(
+                          hintText: 'https://openaamps-edge.workers.dev',
+                          hintStyle: TextStyle(color: Colors.white38, fontSize: 12),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1DB954),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    ),
+                    onPressed: () async {
+                      final url = _edgeUrlCtrl.text.trim();
+                      if (url.isNotEmpty) {
+                        await edgeService.setEdgeUrl(url);
+                        if (context.mounted) {
+                          AppAlert.show(
+                            context,
+                            'Cloudflare Edge Worker URL Updated',
+                            icon: Icons.check_circle_rounded,
+                            isSuccess: true,
+                          );
+                          setState(() {});
+                        }
+                      }
+                    },
+                    child: const Text('Update', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Spotify Session Cookie (sp_dc)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Spotify Account Session (sp_dc)',
+                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: hasSpDc
+                          ? const Color(0xFF1DB954).withValues(alpha: 0.2)
+                          : Colors.white.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      hasSpDc ? 'FULL ACCOUNT' : 'GUEST / ANONYMOUS',
+                      style: TextStyle(
+                        color: hasSpDc ? const Color(0xFF1DB954) : Colors.white70,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Spotube pattern: Optional sp_dc cookie unlocks your personal saved tracks, private playlists, and algorithmic daily mixes without Spotify Developer API keys.',
+                style: TextStyle(color: Color(0xFF71717A), fontSize: 11, height: 1.3),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1C1C24),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFF2C2C38)),
+                      ),
+                      child: TextField(
+                        controller: _spDcCtrl,
+                        obscureText: true,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        decoration: InputDecoration(
+                          hintText: hasSpDc ? 'Cookie stored (tap unlink to clear)' : 'Paste sp_dc cookie value',
+                          hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (hasSpDc)
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.redAccent),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      ),
+                      onPressed: () async {
+                        await edgeService.setSpDcCookie(null);
+                        _spDcCtrl.clear();
+                        if (context.mounted) {
+                          AppAlert.show(
+                            context,
+                            'Spotify sp_dc Cookie Removed (Switched to Guest Mode)',
+                            icon: Icons.link_off_rounded,
+                            isSuccess: true,
+                          );
+                          setState(() {});
+                        }
+                      },
+                      child: const Text('Unlink', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontSize: 12)),
+                    )
+                  else
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF27272A),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      ),
+                      onPressed: () async {
+                        final cookie = _spDcCtrl.text.trim();
+                        if (cookie.isNotEmpty) {
+                          await edgeService.setSpDcCookie(cookie);
+                          _spDcCtrl.clear();
+                          if (context.mounted) {
+                            AppAlert.show(
+                              context,
+                              'Spotify Session Cookie Linked Successfully',
+                              icon: Icons.check_circle_rounded,
+                              isSuccess: true,
+                            );
+                            setState(() {});
+                          }
+                        }
+                      },
+                      child: const Text('Link', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Canvas Looping Video Backgrounds Switch
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.motion_photos_on_rounded, color: Color(0xFF1DB954)),
+                title: const Text('Spotify Canvas Looping Backgrounds', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                subtitle: const Text('Render vertical artist video loops & animations on player', style: TextStyle(color: Color(0xFFA1A1AA), fontSize: 11)),
+                value: _settings.enableSpotifyCanvas,
+                activeTrackColor: const Color(0xFF1DB954).withValues(alpha: 0.5),
+                activeThumbColor: const Color(0xFF1DB954),
+                onChanged: (val) {
+                  _settings.setEnableSpotifyCanvas(val);
+                  setState(() {});
+                },
+              ),
+              const SizedBox(height: 12),
+
+              // Edge Stream Badges
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _buildAiBadge('AAC 320kbps / OPUS 160kbps'),
+                  _buildAiBadge('Chunked Range 206 Proxy'),
+                  _buildAiBadge('Spotify Canvas MP4'),
+                  _buildAiBadge('LRC Synced Lyrics'),
+                  _buildAiBadge('Edge Jam Rooms'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

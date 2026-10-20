@@ -17,6 +17,7 @@ import '../services/concert_service.dart';
 import '../services/integration_service.dart';
 import '../services/artist_metadata_service.dart';
 import '../widgets/artist_portrait.dart';
+import '../services/cloudflare_spotify_service.dart';
 
 class HomeView extends StatefulWidget {
   final Function(Track) onPlayTrack;
@@ -289,6 +290,10 @@ class _HomeViewState extends State<HomeView> {
   };
 
   List<Track> _quickPicks = [];
+  List<Track> _spotifyTop50 = [];
+  List<Track> _spotifyViral50 = [];
+  bool _showViral50 = false;
+  bool _isLoadingSpotifyCharts = false;
 
   @override
   void initState() {
@@ -297,6 +302,26 @@ class _HomeViewState extends State<HomeView> {
     SettingsService.instance.addListener(_refresh);
     _quickPicks = List.from(_seedCategories['Feel good']!);
     _fetchCategoryFromYoutube('Feel good');
+    _loadSpotifyCharts();
+  }
+
+  Future<void> _loadSpotifyCharts() async {
+    if (_isLoadingSpotifyCharts) return;
+    setState(() => _isLoadingSpotifyCharts = true);
+    try {
+      final charts = await CloudflareSpotifyService.instance.fetchCharts();
+      final top50 = charts['top50']?['tracks'] as List<Track>? ?? [];
+      final viral50 = charts['viral50']?['tracks'] as List<Track>? ?? [];
+      if (mounted) {
+        setState(() {
+          if (top50.isNotEmpty) _spotifyTop50 = top50;
+          if (viral50.isNotEmpty) _spotifyViral50 = viral50;
+        });
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _isLoadingSpotifyCharts = false);
+    }
   }
 
   void _refresh() {
@@ -681,6 +706,10 @@ class _HomeViewState extends State<HomeView> {
                       ),
                     ],
                   ),
+              const SizedBox(height: 14),
+
+              // Dual Ecosystem Live Status Banner (Spotify Web + YouTube Music + Pi Speaker)
+              _buildEcosystemLiveBar(settings.accentColor),
               const SizedBox(height: 16),
 
               // Reference Image 2 Screen 1: Bold Display Heading
@@ -876,6 +905,10 @@ class _HomeViewState extends State<HomeView> {
               ),
               const SizedBox(height: 28),
 
+              // Spotify Global Top 50 Charts
+              _buildSpotifyChartsSection(SettingsService.instance.accentColor),
+              const SizedBox(height: 28),
+
               // Keep Listening (Circular Artist Avatars)
               const Text(
                 'Keep listening',
@@ -954,6 +987,10 @@ class _HomeViewState extends State<HomeView> {
                   );
                 },
               ),
+              const SizedBox(height: 28),
+
+              // Popular Featured Tracks
+              _buildPopularSongsSection(SettingsService.instance.accentColor),
               const SizedBox(height: 40),
             ],
           ),
@@ -962,6 +999,269 @@ class _HomeViewState extends State<HomeView> {
     ],
   ),
 );
+  }
+
+  Widget _buildEcosystemLiveBar(Color accent) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF121216),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF1DB954),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'Spotify Live',
+                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          Container(width: 1, height: 12, color: Colors.white12),
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFF5252),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'YT 320k Lossless',
+                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          Container(width: 1, height: 12, color: Colors.white12),
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF10B981),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'Pi-Aamps Hi-Fi',
+                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpotifyChartsSection(Color accent) {
+    final activeList = _showViral50 && _spotifyViral50.isNotEmpty ? _spotifyViral50 : _spotifyTop50;
+    if (activeList.isEmpty && !_isLoadingSpotifyCharts) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1DB954).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.show_chart_rounded, color: Color(0xFF1DB954), size: 18),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _showViral50 ? 'Spotify Viral 50' : 'Spotify Top 50',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                if (_spotifyViral50.isNotEmpty)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(() => _showViral50 = !_showViral50),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1DB954).withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFF1DB954).withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _showViral50 ? Icons.trending_up_rounded : Icons.star_rounded,
+                            color: const Color(0xFF1DB954),
+                            size: 11,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _showViral50 ? 'VIRAL 50' : 'TOP 50',
+                            style: const TextStyle(color: Color(0xFF1DB954), fontSize: 9.5, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1DB954).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF1DB954).withValues(alpha: 0.3)),
+                  ),
+                  child: const Text(
+                    'LIVE EDGE',
+                    style: TextStyle(color: Color(0xFF1DB954), fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 178,
+          child: _isLoadingSpotifyCharts && activeList.isEmpty
+              ? const Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1DB954)),
+                  ),
+                )
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: activeList.length,
+                  separatorBuilder: (context, index) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) {
+                    final track = activeList[index];
+                    final rank = index + 1;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => widget.onPlayTrack(track),
+                      child: Container(
+                        width: 130,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF141414),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.network(
+                                    track.artworkUrl,
+                                    width: 114,
+                                    height: 100,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) => Container(
+                                      width: 114,
+                                      height: 100,
+                                      color: const Color(0xFF222222),
+                                      child: const Icon(Icons.music_note_rounded, color: Colors.white38),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 4,
+                                  left: 4,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.75),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: Colors.white24, width: 0.6),
+                                    ),
+                                    child: Text(
+                                      '#$rank',
+                                      style: TextStyle(
+                                        color: rank <= 3 ? const Color(0xFF1DB954) : Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 4,
+                                  right: 4,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFF1DB954),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 16),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              track.title,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              track.artist,
+                              style: const TextStyle(
+                                color: Color(0xFFA1A1AA),
+                                fontSize: 11,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
   }
 
   void _showTrackOptions(BuildContext context, Track track) {

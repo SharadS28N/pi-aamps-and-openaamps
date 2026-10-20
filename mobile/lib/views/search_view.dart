@@ -10,6 +10,7 @@ import '../services/recognition_service.dart';
 import '../services/query_parser.dart';
 import '../widgets/artist_portrait.dart';
 import '../widgets/app_alert.dart';
+import '../services/cloudflare_spotify_service.dart';
 
 class SearchView extends StatefulWidget {
   final Function(Track) onPlayTrack;
@@ -25,6 +26,9 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
   final YoutubeService _ytService = YoutubeService();
   late TabController _tabController;
   List<Track> _searchResults = [];
+  List<Track> _spotifyResults = [];
+  List<Track> _youtubeResults = [];
+  String _selectedSourceFilter = 'All';
   bool _isLoading = false;
   String _activeSearchQuery = '';
 
@@ -190,7 +194,6 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
       _searchController.text = cleanTerm;
     });
 
-    // Pure music search guarantee: append audio filter keywords if not already present
     String searchQuery = cleanTerm;
     if (!searchQuery.toLowerCase().contains('audio') &&
         !searchQuery.toLowerCase().contains('song') &&
@@ -199,18 +202,59 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
       searchQuery = '$cleanTerm official audio';
     }
 
-    final results = await _ytService.searchTracks(searchQuery);
+    try {
+      final futures = await Future.wait([
+        _ytService.searchTracks(searchQuery).catchError((_) => <Track>[]),
+        CloudflareSpotifyService.instance.search(cleanTerm).catchError((_) => {'tracks': <Track>[]}),
+      ]);
 
-    setState(() {
-      _searchResults = results;
-      _isLoading = false;
-    });
+      final ytTracks = (futures[0] as List<Track>).map((t) => t.copyWith(codec: 'YT Hi-Res')).toList();
+      final spotData = futures[1] as Map<String, dynamic>;
+      final spotTracks = ((spotData['tracks'] as List<Track>?) ?? []).map((t) => t.copyWith(codec: 'Spotify')).toList();
+
+      if (mounted) {
+        setState(() {
+          _youtubeResults = ytTracks;
+          _spotifyResults = spotTracks;
+          _updateFilteredResults();
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _updateFilteredResults() {
+    if (_selectedSourceFilter == 'Spotify') {
+      _searchResults = List.from(_spotifyResults);
+    } else if (_selectedSourceFilter == 'YouTube Music') {
+      _searchResults = List.from(_youtubeResults);
+    } else {
+      final combined = <Track>[];
+      final maxLen = max(_spotifyResults.length, _youtubeResults.length);
+      for (int i = 0; i < maxLen; i++) {
+        if (i < _spotifyResults.length) combined.add(_spotifyResults[i]);
+        if (i < _youtubeResults.length) {
+          final ytTrack = _youtubeResults[i];
+          final alreadyExists = combined.any((t) =>
+              t.title.toLowerCase().trim() == ytTrack.title.toLowerCase().trim() &&
+              t.artist.toLowerCase().trim() == ytTrack.artist.toLowerCase().trim());
+          if (!alreadyExists) {
+            combined.add(ytTrack);
+          }
+        }
+      }
+      _searchResults = combined;
+    }
   }
 
   void _clearSearch() {
     _searchController.clear();
     setState(() {
       _searchResults = [];
+      _spotifyResults = [];
+      _youtubeResults = [];
       _activeSearchQuery = '';
       _isLoading = false;
     });
@@ -384,6 +428,45 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 110),
       children: [
+        // Section: Dual Ecosystem Trending Picks
+        const Row(
+          children: [
+            Text(
+              'Trending Playlists & Top Charts',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Spacer(),
+            Text(
+              'Spotify & YT',
+              style: TextStyle(color: Color(0xFF1DB954), fontSize: 11, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 36,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            children: [
+              _buildTrendingPill('Top 50 Global', Icons.show_chart_rounded, const Color(0xFF1DB954)),
+              const SizedBox(width: 8),
+              _buildTrendingPill('Viral 50 Global', Icons.trending_up_rounded, const Color(0xFF1DB954)),
+              const SizedBox(width: 8),
+              _buildTrendingPill("Today's Top Hits", Icons.whatshot_rounded, const Color(0xFFFF5252)),
+              const SizedBox(width: 8),
+              _buildTrendingPill('YouTube Music Trending', Icons.play_circle_fill_rounded, const Color(0xFFFF5252)),
+              const SizedBox(width: 8),
+              _buildTrendingPill('Lo-Fi Chill Beats', Icons.headphones_rounded, const Color(0xFFD980FA)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
         // Section: Browse Genres & Moods
         const Row(
           children: [
@@ -750,6 +833,21 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
           ],
         ),
         const SizedBox(height: 10),
+        // Dual-Engine Source Filter Pills
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              _buildSourceChip('All', 'All Dual-Engine (${_spotifyResults.length + _youtubeResults.length})', accent),
+              const SizedBox(width: 8),
+              _buildSourceChip('Spotify', 'Spotify (${_spotifyResults.length})', const Color(0xFF1DB954)),
+              const SizedBox(width: 8),
+              _buildSourceChip('YouTube Music', 'YouTube Music (${_youtubeResults.length})', const Color(0xFFFF5252)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         if (_searchResults.isEmpty)
           Expanded(
             child: Center(
@@ -802,7 +900,7 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                         width: 48,
                         height: 48,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Container(
+                        errorBuilder: (context, error, stackTrace) => Container(
                           width: 48,
                           height: 48,
                           color: const Color(0xFF22222A),
@@ -818,6 +916,53 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                     ),
                     subtitle: Row(
                       children: [
+                        if (track.codec.contains('Spotify')) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            margin: const EdgeInsets.only(right: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1DB954).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: const Color(0xFF1DB954).withValues(alpha: 0.4), width: 0.6),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.graphic_eq_rounded, color: Color(0xFF1DB954), size: 10),
+                                SizedBox(width: 3),
+                                Text('SPOTIFY', style: TextStyle(color: Color(0xFF1DB954), fontSize: 9, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            margin: const EdgeInsets.only(right: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF0000).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: const Color(0xFFFF0000).withValues(alpha: 0.4), width: 0.6),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.play_arrow_rounded, color: Color(0xFFFF5252), size: 10),
+                                SizedBox(width: 2),
+                                Text('YT MUSIC', style: TextStyle(color: Color(0xFFFF5252), fontSize: 9, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (track.canvasUrl != null && track.canvasUrl!.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                            margin: const EdgeInsets.only(right: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text('CANVAS', style: TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.bold)),
+                          ),
                         Expanded(
                           child: Text(
                             track.artist,
@@ -849,6 +994,64 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildSourceChip(String id, String label, Color chipColor) {
+    final isSel = _selectedSourceFilter == id;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () {
+        setState(() {
+          _selectedSourceFilter = id;
+          _updateFilteredResults();
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSel ? chipColor.withValues(alpha: 0.18) : const Color(0xFF141418),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSel ? chipColor : Colors.white.withValues(alpha: 0.08),
+            width: isSel ? 1.2 : 0.8,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSel ? Colors.white : const Color(0xFFA1A1AA),
+            fontSize: 11.5,
+            fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTrendingPill(String title, IconData icon, Color color) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => _performSearch(title),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0xFF141418),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: color.withValues(alpha: 0.35), width: 0.8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 14),
+            const SizedBox(width: 6),
+            Text(
+              title,
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

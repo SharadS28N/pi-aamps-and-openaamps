@@ -131,6 +131,7 @@ class EqualizerService extends ChangeNotifier {
   ];
 
   List<AndroidEqualizerBand>? _cachedNativeBands;
+  List<AndroidEqualizerBand>? get cachedNativeBands => _cachedNativeBands;
 
   /// Attach the native JustAudio hardware player & effect pipeline
   void attachPlayer({
