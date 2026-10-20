@@ -38,7 +38,6 @@ cert.pem
 key.pem
 
 # Internal Development Docs
-CONTEXT.md
 UI-UX-DESIGN.md
 DEPLOY.md
 

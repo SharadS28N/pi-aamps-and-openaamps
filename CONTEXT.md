@@ -1,284 +1,451 @@
-# Pi-AAMPS & OpenAAMPS — System Architecture & Context
+# OpenAAMPS & Pi-AAMPS — System Architecture & Context
 
-Comprehensive developer documentation for the **pi-aamps** hardware streamer and the **OpenAAMPS** cross-platform audiophile mobile client.
-
----
-
-## 1. Project Overview & Ecosystem
-
-The ecosystem delivers a unified, audiophile-grade music streaming experience bridging custom Raspberry Pi hardware and mobile devices:
-
-```
-                      +---------------------------------------+
-                      |       Raspberry Pi (pi-aamps)         |
-                      |  - FastAPI Backend (Port 8000)        |
-                      |  - PipeWire / ALSA DAC Hi-Fi Streamer |
-                      |  - Hardware Telemetry & Web Player    |
-                      +-------------------+-------------------+
-                                          |
-                        Wi-Fi LAN / WebSocket / mDNS
-                                          |
-         +--------------------------------+--------------------------------+
-         |                                                                 |
-+--------v-----------------------+                       +-----------------v---------------+
-|     OpenAAMPS Mobile Client    |                       |      Web Application & PWA      |
-|  - Android (APK: v1.2.7)       |                       |  - Hi-Fi Web Player (HTML5/ES6) |
-|  - iOS (IPA / AltStore: v1.2.7)|                       |  - App Showcase & Download Hub  |
-|  - 10-Band Studio DSP          |                       |  - Direct APK/IPA Distribution  |
-|  - 8D/16D Binaural Engine      |                       +---------------------------------+
-|  - 1-Tap Spotify/YouTube Sync  |
-|  - Online Concert Arena        |
-+--------------------------------+
-```
-
-### Core Components
-1. **pi-aamps (Backend & Web Hub)**: Python 3.11+ / FastAPI daemon providing low-latency audio playback, PipeWire/ALSA soundcard management, YouTube streaming, system telemetry, Discord RPC, and WebSockets.
-2. **OpenAAMPS (Mobile Application)**: Flutter client (`com.aamps.openaamps`) targeting Android (8.0+) and iOS (14.0+). Operates standalone with local playback or as a lossless Wi-Fi casting remote.
-3. **Web Player & Distribution Portal**: Responsive web interface (`frontend/index.html`) and dedicated installation showcase (`frontend/download.html`).
+Comprehensive master developer documentation, reverse-engineering blueprint, and competitive playbook for the **pi-aamps** hardware streamer, **OpenAAMPS** cross-platform audiophile client, and **Cloudflare Edge Gateway**.
 
 ---
 
-## 2. Directory Structure & Key Files
+## 1. Executive Summary & The Competitive Thesis
+
+### 1.1 The Mission: Reverse-Engineer and Beat Spotify
+Spotify dominates music streaming through walled-garden distribution, platform lock-in, and aggressive monetization. However, Spotify's technical foundation suffers from inherent architectural compromises:
+- Audio quality is capped at lossy 320kbps OGG Vorbis (or 160kbps on free tiers), heavily compressed through dynamic volume leveling. Spotify HiFi has remained unreleased for years.
+- Free-tier users face forced shuffle, 6 track skips per hour, intrusive audio advertisements every 15 minutes, and disabled lyrics.
+- Rich media like vertical Canvas MP4 videos and synchronized lyrics are restricted or conditioned on corporate agreements.
+- Hardware streaming ("Spotify Connect") depends on proprietary Spirc protocols and cloud relay servers, restricting multi-room casting to certified commercial hardware.
+- User privacy is compromised through extensive telemetry tracking, algorithmic listening profiles, and advertising ID collection.
+
+**OpenAAMPS** systematically reverse-engineers the Spotify ecosystem, couples it with YouTube Music's global catalog, and surpasses both platforms in audio fidelity, interface responsiveness, user freedom, and hardware integration.
+
+### 1.2 Feature-by-Feature Competitive Matrix
+
+| Feature | Spotify Free | Spotify Premium | OpenAAMPS + Pi-AAMPS |
+| :--- | :--- | :--- | :--- |
+| **Audio Bitrate / Codec** | 160kbps OGG Vorbis (Lossy) | 320kbps OGG Vorbis (Lossy) | **24-bit 96kHz FLAC / 320kbps AAC / 160kbps OPUS** |
+| **Subscription Cost** | Free (Ad-supported) | $11.99 / month | **100% Free & Open-Source** |
+| **Catalog Access** | Spotify Catalog (Restricted) | Spotify Catalog | **Dual-Engine: Spotify + YouTube Music (Unrestricted)** |
+| **Playback Control** | Forced Shuffle, 6 Skips/Hr | Full On-Demand Playback | **Full On-Demand, Unlimited Skips, Zero Queuing Limits** |
+| **Advertising** | Audio & Banner Ads | Ad-Free | **100% Ad-Free at Edge & Client** |
+| **Artist Canvas Videos** | Disabled or Restricted | Enabled | **Reverse-Engineered 9:16 Vertical Looping MP4s** |
+| **Real-Time Lyrics** | Restricted / Paywalled | Syllable-Synced (Musixmatch) | **Synced LRC & Word-Level Highlighting (LRCLIB Edge)** |
+| **Equalizer / DSP** | Basic 6-band graphic EQ | Basic 6-band graphic EQ | **15-Band Studio Parametric EQ + Calibrated Presets** |
+| **Spatial Audio** | None | None | **8D / 16D Binaural Orbital Engine with Doppler & HRTF** |
+| **Loudness Normalization** | ReplayGain (Lossy Limiter) | ReplayGain (Lossy Limiter) | **Studio EBU R128 (-14 LUFS Continuous Target)** |
+| **Hardware Casting** | Spotify Connect (Cloud Relay) | Spotify Connect (Cloud Relay) | **Bit-Perfect Local PCM DAC Streamer via PipeWire/ALSA** |
+| **Collaborative Jam** | Premium Only (Cloud Dependent) | Premium Only (Cloud Dependent) | **Local UDP/mDNS & Cloudflare KV WebSockets (Zero Setup)** |
+| **Account Synchronization** | N/A | N/A | **1-Tap Zero-Setup Sync (`sp_dc` session vault)** |
+| **Platform Distribution** | App Store / Play Store | App Store / Play Store | **In-App Auto-Updater (FileProvider) + AltStore / F-Droid** |
+| **Telemetry & Privacy** | Heavy Telemetry & Ad Profiling | Telemetry & Behavioral Tracking | **Zero Telemetry, Local Acoustic Taste Vector AI** |
+
+---
+
+## 2. End-to-End System Architecture
+
+```
+                                  +---------------------------------------------+
+                                  |         Cloudflare Edge Gateway             |
+                                  |  - Anonymous Web Player Token Minting       |
+                                  |  - sp_dc Cookie Session Vault Engine        |
+                                  |  - Canvas Looping MP4 Video Scraper         |
+                                  |  - Audio Stream Resolver (320k AAC / OPUS)  |
+                                  |  - HTTP 206 Byte-Range Partial Proxy        |
+                                  |  - Synced Millisecond LRC Lyrics Engine     |
+                                  |  - Distributed KV Jam Session Rooms         |
+                                  +----------------------+----------------------+
+                                                         |
+                                       HTTPS / WSS Edge Network
+                                                         |
+              +------------------------------------------+------------------------------------------+
+              |                                                                                     |
+    +---------v---------------------------+                               +-------------------------v---------+
+    |       Raspberry Pi (pi-aamps)       |                               |      OpenAAMPS Mobile Client      |
+    |  - FastAPI Backend (Port 8000)      |                               |  - Flutter 3.29+ (Android 16 & iOS) |
+    |  - PipeWire / ALSA DAC Hi-Fi Engine |                               |  - Dual-Engine Search & Discovery |
+    |  - Hardware Telemetry & Web Player  |     Wi-Fi LAN / UDP / mDNS    |  - 15-Band Studio Parametric EQ   |
+    |  - System Health & Discord RPC      |<=============================>|  - 8D/16D Binaural Orbital Engine |
+    |  - Local P2P Wi-Fi Jam Host (8765)  |                               |  - Spotify Canvas Looping Layer   |
+    |  - Low-Latency Sub-15ms PCM Buffer  |                               |  - Native In-App APK Installer    |
+    +-------------------------------------+                               +-----------------------------------+
+```
+
+---
+
+## 3. Spotify Reverse-Engineering Blueprint
+
+### 3.1 Anonymous Web Player Token Minting
+Spotify's official web player architecture (`open.spotify.com`) mints client bearer tokens without requiring user login credentials. OpenAAMPS leverages this mechanism to retrieve complete catalog metadata without requiring user registration:
+- **Endpoint**: `https://open.spotify.com/get_access_token?reason=transport&productType=web_player`
+- **Method**: `GET`
+- **Request Headers**:
+  ```http
+  User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36
+  Accept: application/json
+  Referer: https://open.spotify.com/
+  Origin: https://open.spotify.com
+  ```
+- **Response Structure**:
+  ```json
+  {
+    "clientId": "65b50dcd844e4b5ab69324a350a86bf5",
+    "accessToken": "BQB...",
+    "accessTokenExpirationTimestampMs": 1740000000000,
+    "isAnonymous": true
+  }
+  ```
+- **Edge Implementation** ([`cloudflare/src/index.ts`](file:///d:/Code/Projects/raspberry-pi-music-player/cloudflare/src/index.ts)):
+  The Cloudflare Edge Worker caches this token in edge memory, monitoring its expiration timestamp. The gateway automatically rotates and requests a new token 5 minutes before expiration. If the anonymous web endpoint becomes rate-limited, it falls back to an automated Client Credentials token exchange.
+
+### 3.2 Session Authentication via `sp_dc` Cookie Vault
+Spotify users authenticate through the session cookie `sp_dc`. This cookie provides direct access to the user's private library:
+- **Cookie Mechanism**: Upon logging into Spotify Web Player, Spotify issues an HTTP-only cookie named `sp_dc`.
+- **OpenAAMPS 1-Tap Session Linking**:
+  When a user links their `sp_dc` cookie in Settings:
+  1. The client sends the cookie to the edge endpoint `/api/auth/session`.
+  2. The edge passes `Cookie: sp_dc=<value>` to `https://open.spotify.com/get_access_token`.
+  3. Spotify returns an authorized access token with private user scopes:
+     - `user-read-private`
+     - `playlist-read-private`
+     - `user-top-read`
+     - `user-read-recently-played`
+     - `user-library-read`
+  4. The client immediately hydrates the user profile, importing:
+     - Liked Songs (Top 50 / Full Library)
+     - Discover Weekly 2026
+     - Release Radar
+     - User-created and followed playlists
+- **Acoustic Taste Vector Ingestion**: The client calculates the user's acoustic profile (`energy`, `valence`, `danceability`, `acousticness`) based on audio feature vectors extracted from their top tracks, feeding the on-device discovery engine without remote telemetry.
+
+### 3.3 Spotify Canvas Looping Video Scraper
+Spotify displays 9:16 vertical looping MP4 video clips ("Canvas") for popular releases:
+- **Upstream Host**: `https://canvaz.scdn.co/canvases`
+- **Method**: `POST`
+- **Protocol**: Protocol Buffers (`application/x-protobuf`)
+- **Payload Schema**:
+  ```json
+  {
+    "tracks": [
+      {
+        "track_uri": "spotify:track:<track_id>"
+      }
+    ]
+  }
+  ```
+- **Edge Resolution Strategy**:
+  1. The edge gateway issues an authenticated POST request using the cached token and mobile client headers (`User-Agent: Spotify/8.8.84 iOS/17.4`).
+  2. The binary protobuf response is decoded to extract direct CDN video paths (`https://canvaz.scdn.co/canvases/...mp4`).
+  3. The mobile player ([`player_view.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/views/player_view.dart)) renders the looping MP4 video as a hardware-accelerated background layer underneath playback controls, complete with ambient color breathing and a 1-tap Canvas visibility toggle.
+
+### 3.4 DRM Decoupling: Audio Resolution & HTTP 206 Byte-Range Proxy
+Spotify encrypts raw audio binaries with Widevine DRM, requiring proprietary decryption keys restricted to certified closed clients. OpenAAMPS bypasses this restriction by decoupling metadata from audio delivery:
+1. **Metadata & ISRC Extraction**: OpenAAMPS scrapes exact track metadata (Title, Artist, Album, Duration, International Standard Recording Code `ISRC`) via Spotify's catalog endpoints.
+2. **Lossless Stream Matching**: The track metadata is resolved against high-fidelity audio streams via `YoutubeExplode` and direct audio endpoints:
+   - Primary: itag 140 (AAC 320kbps stereo) or itag 251 (OPUS 160kbps).
+   - High-Res Local / Cloud: 24-bit 96kHz FLAC audio when available.
+   - Fallback: itag 18 (360p MP4 muxed AAC stereo with `ratebypass=yes`).
+3. **HTTP 206 Partial Content Proxy** ([`cloudflare/src/index.ts`](file:///d:/Code/Projects/raspberry-pi-music-player/cloudflare/src/index.ts)):
+   - Native Android ExoPlayer and iOS AVPlayer require standard HTTP Range header support (`Range: bytes=start-end`) for fluid seeking and scrubbing.
+   - Direct media CDN links frequently fail or drop range headers due to ISP throttling, token expiration, and strict CORS restrictions.
+   - The Cloudflare proxy sits between the client and the media stream, parsing the incoming `Range` header, fetching upstream chunks, and responding with `HTTP 206 Partial Content` along with:
+     ```http
+     HTTP/1.1 206 Partial Content
+     Accept-Ranges: bytes
+     Content-Range: bytes <start>-<end>/<total>
+     Content-Type: audio/mp4
+     Access-Control-Allow-Origin: *
+     ```
+   - This provides instantaneous scrubbing and zero buffering latency.
+
+### 3.5 Millisecond Synchronized LRC Lyrics
+- **Edge Endpoint**: `GET /api/lyrics?title=...&artist=...&duration=...`
+- Resolves synchronized lyrics through Cloudflare KV cache with multi-tiered fallback:
+  1. Internal Edge Lyrics Cache (KV store keyed by acoustic hash).
+  2. LRCLIB public mirror API.
+  3. Syllable-level token parser (`[mm:ss.xx]`, word tokens `<mm:ss.xx>`, and translation tracks).
+- Renders in [`lyrics_view.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/views/lyrics_view.dart) with auto-scrolling, spring animations, and active line glow.
+
+---
+
+## 4. OpenAAMPS Mobile Client Architecture
+
+### 4.1 Native In-App APK Auto-Updater Pipeline
+OpenAAMPS incorporates a fully native in-app auto-update engine on Android, eliminating browser redirects and third-party store friction:
+
+```
+[ Update Check via GitHub Releases API / Cloudflare Edge ]
+                           |
+                           v
+             [ Update Available Sheet (v1.2.7) ]
+                           | User Taps "Download & Install Update"
+                           v
+  [ Streaming Chunk Downloader (tempDir/openaamps-v1.2.7.apk) ]
+                           | Real-Time Progress Stream (MBs & Percentage)
+                           v
+        [ Android 8+ REQUEST_INSTALL_PACKAGES Verification ]
+             |                                     |
+        Permission Granted                    Permission Denied
+             |                                     |
+             |                         [ Show Settings Guidance Modal ]
+             |                         [ Launch ACTION_MANAGE_UNKNOWN_APP_SOURCES ]
+             v                                     |
+    [ MethodChannel: installApk ] <----------------+
+             |
+             v
+    [ FileProvider.getUriForFile() -> content:// URI ]
+             |
+             v
+    [ Intent: ACTION_VIEW (application/vnd.android.package-archive) ]
+    [ Flags: FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK ]
+             |
+             v
+    [ Native Android Package Installer Sheet Launched ("Update / Cancel") ]
+```
+
+#### Key Implementation Components
+1. **Manifest Configuration** ([`AndroidManifest.xml`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/android/app/src/main/AndroidManifest.xml)):
+   ```xml
+   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+   
+   <application ...>
+       <provider
+           android:name="androidx.core.content.FileProvider"
+           android:authorities="${applicationId}.fileprovider"
+           android:exported="false"
+           android:grantUriPermissions="true">
+           <meta-data
+               android:name="android.support.FILE_PROVIDER_PATHS"
+               android:resource="@xml/file_paths" />
+       </provider>
+   </application>
+   ```
+2. **FileProvider Storage Declarations** ([`file_paths.xml`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/android/app/src/main/res/xml/file_paths.xml)):
+   ```xml
+   <?xml version="1.0" encoding="utf-8"?>
+   <paths>
+       <external-path name="external_files" path="." />
+       <external-cache-path name="external_cache" path="." />
+       <cache-path name="cache" path="." />
+       <files-path name="files" path="." />
+   </paths>
+   ```
+3. **Platform Channel Bridge** ([`MainActivity.kt`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/android/app/src/main/kotlin/com/openaamps/open_aamps/MainActivity.kt)):
+   - Exposes MethodChannel `com.openaamps.open_aamps/app_installer`.
+   - `installApk(filePath)`: Resolves `FileProvider.getUriForFile()`, sets flags, and starts `ACTION_VIEW` intent.
+   - `canRequestPackageInstalls()`: Checks `packageManager.canRequestPackageInstalls()`.
+   - `openUnknownAppSourcesSettings()`: Launches `ACTION_MANAGE_UNKNOWN_APP_SOURCES` targeting `package:${packageName}`.
+4. **Dart Service Layer** ([`update_service.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/services/update_service.dart)):
+   - Downloads binary chunks over HTTP with real-time transfer tracking.
+   - Updates progress state (percentage, received bytes, total bytes).
+   - Prompts the user with clear guidance if installation permission is required.
+
+### 4.2 Dual-Engine Search & Discovery
+Located in [`search_view.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/views/search_view.dart):
+- **Concurrent Dispatch**: Queries are dispatched concurrently to Spotify metadata search and YouTube Music audio search.
+- **Engine Filter Tabs**:
+  - `All Dual-Engine (N)`: Merged, de-duplicated search results ranked by query relevance.
+  - `Spotify (N)`: Catalog tracks carrying `#1DB954` badges and Canvas availability flags.
+  - `YouTube Music (N)`: Results carrying red/white badges with direct high-bitrate audio tokens.
+- **Quick Charts Carousel**: Single-tap exploration for *Top 50 Global*, *Viral 50 Global*, *Today's Top Hits*, *YT Music Trending*, and *Lo-Fi Beats*.
+
+### 4.3 Audiophile Audio DSP & 8D/16D Spatial Audio Engine
+Located in [`audio_player_service.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/services/audio_player_service.dart) and [`equalizer_service.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/services/equalizer_service.dart):
+- **15-Band Parametric Equalizer**:
+  - Frequency centers: 32Hz, 64Hz, 125Hz, 250Hz, 500Hz, 800Hz, 1kHz, 2kHz, 4kHz, 8kHz, 16kHz, etc.
+  - Audiophile Presets: Flat, Bass Boost, Vocal Clarity, Treble Air, Acoustic Master, 8D Surround.
+- **8D & 16D Binaural Orbital Engine**:
+  - Panning Azimuth:
+    $$\theta(t) = \omega \cdot t$$
+    where $\omega_{8D} = 0.08\text{ rad/s}$ (12.5s orbital period) and $\omega_{16D} = 0.16\text{ rad/s}$ with vertical elevation modulation.
+  - Doppler Micro-Pitch Modulation:
+    $$\Delta f(t) = 1.0 + 0.008 \cdot \sin(\theta(t))$$
+  - Pinna HRTF Treble Attenuation:
+    When $\cos(\theta(t)) < 0$ (sound source behind listener), bands between 2.5kHz and 16kHz are attenuated dynamically up to -6.0dB to simulate human ear pinna acoustic shadowing.
+- **EBU R128 Loudness Normalization**:
+  - Real-time gain adjustment maintaining an integrated loudness target of -14 LUFS, preventing jarring volume jumps between tracks without crushing dynamic peaks.
+
+### 4.4 Dynamic Codec Detection & UI Indicator
+In [`player_view.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/views/player_view.dart), an active codec pill highlights the real-time stream fidelity:
+- **FLAC 24-bit 96kHz**: High-resolution lossless audio.
+- **AAC 320kbps**: Studio-quality streaming equivalent to Spotify Premium.
+- **OPUS 160kbps**: Low-latency, efficient mobile bandwidth streaming.
+
+### 4.5 Multi-Device Jamming / Party Mode
+Located in [`party_service.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/services/party_service.dart):
+- **Dual Transport Options**:
+  1. Edge Rooms: Cloudflare KV-backed WebSocket sessions for global remote listening.
+  2. Local P2P Subnet: UDP broadcast discovery on port 8765 for local Wi-Fi / Hotspot sessions with sub-25ms latency.
+- **Host / Guest Sync**:
+  - Host broadcasts timestamped playback position:
+    $$T_{\text{target}} = T_{\text{playback}} + (T_{\text{now}} - T_{\text{sent}})$$
+  - Guests synchronize playback positions and submit tracks to the shared party queue.
+
+---
+
+## 5. Pi-AAMPS Hardware Streamer Architecture
+
+The Raspberry Pi hardware streamer (`backend/`) transforms a Raspberry Pi 4/5 or Zero 2W into a dedicated audiophile DAC streamer:
+1. **Bit-Perfect DAC Output**:
+   - Audio rendered through PipeWire and ALSA direct hardware drivers, bypassing standard operating system audio resamplers.
+   - Supports USB DACs (e.g., Schiit, Topping, AudioQuest Dragonfly) and I2S DAC HATs (HiFiBerry DAC+ Pro).
+2. **FastAPI Microservice (Port 8000)**:
+   - Exposes REST and WebSocket endpoints for play, pause, seek, volume, and queue management.
+   - Transmits live hardware telemetry: CPU temperature, core load, RAM usage, DAC sample rate, and buffer health.
+3. **Discord Rich Presence Daemon** ([`discord_rpc.py`](file:///d:/Code/Projects/raspberry-pi-music-player/backend/discord_rpc.py)):
+   - Broadcasts real-time listening status, track titles, album art, and elapsed time to Discord.
+4. **Bluetooth A2DP Sink** ([`bluetooth_service.py`](file:///d:/Code/Projects/raspberry-pi-music-player/backend/bluetooth_service.py)):
+   - Operates a BlueZ A2DP sink to accept wireless audio streams from smartphones and laptops.
+
+---
+
+## 6. Complete Directory Structure
 
 ```
 raspberry-pi-music-player/
-|-- CONTEXT.md                    # Core architecture & system documentation (this file)
-|-- README.md                     # GitHub repository overview & quickstart
-|-- CHANGELOG.md                  # Comprehensive release history
-|-- backend/                      # Python FastAPI server
-|   |-- main.py                   # REST endpoints, WebSockets, downloads, telemetry
-|   |-- player.py                 # MPV / ALSA playback engine
-|   |-- youtube.py                # YouTube streaming & search resolver
-|   |-- bluetooth_service.py      # BlueZ A2DP sink & rfkill manager
-|   |-- hifi_services.py          # DAC detection, CPU/RAM/SoC temperature metrics
-|   |-- discord_rpc.py            # Discord IPC rich presence daemon
-|   `-- party_service.py          # Multi-room synchronized jamming backend
-|-- frontend/                     # Web player & installation pages
-|   |-- index.html                # Pi-AAMPS browser web player
-|   |-- download.html             # Mobile app showcase & APK/IPA installer
-|   |-- altstore.json             # Official AltStore iOS source repository
-|   `-- assets/                   # Vector branding, app icons, badges
-|-- mobile/                       # Flutter mobile client (OpenAAMPS)
-|   |-- pubspec.yaml              # Version specification (1.2.7+23)
+|-- CONTEXT.md                                    # Master architectural context & blueprint (this file)
+|-- README.md                                     # Repository overview & quickstart guide
+|-- CHANGELOG.md                                  # Complete release history
+|-- .gitignore                                    # Git hygiene configuration
+|-- .github/workflows/
+|   |-- android-build.yml                         # Automated standalone Android Release APK build
+|   |-- ios-build.yml                             # Standalone iOS IPA packaging (AltStore / TrollStore)
+|   `-- release.yml                               # Unified multi-platform release pipeline
+|-- cloudflare/                                   # Cloudflare Edge Gateway
+|   |-- package.json                              # Worker dependencies & build scripts
+|   |-- tsconfig.json                             # TypeScript compiler configuration (DOM, ES2021)
+|   |-- wrangler.toml                             # Cloudflare Worker deployment manifest
+|   `-- src/
+|       `-- index.ts                              # Edge gateway implementation
+|-- backend/                                      # Python FastAPI hardware streamer
+|   |-- main.py                                   # REST API endpoints, WebSockets, telemetry
+|   |-- player.py                                 # MPV / ALSA bit-perfect playback engine
+|   |-- youtube.py                                # YouTube stream resolver
+|   |-- bluetooth_service.py                      # BlueZ A2DP sink manager
+|   |-- hifi_services.py                          # Hardware DAC telemetry & thermal monitor
+|   |-- discord_rpc.py                            # Discord Rich Presence daemon
+|   `-- party_service.py                          # Multi-room synchronized jamming backend
+|-- frontend/                                     # Web player & distribution hub
+|   |-- index.html                                # Browser Hi-Fi web player
+|   |-- download.html                             # App showcase & binary installer page
+|   |-- altstore.json                             # AltStore repository feed
+|   `-- assets/                                   # Icons, branding, vector badges
+|-- mobile/                                       # Flutter mobile application (OpenAAMPS)
+|   |-- pubspec.yaml                              # Version 1.2.7+23 specification
+|   |-- android/
+|   |   |-- app/
+|   |   |   |-- build.gradle.kts                  # Android build config (SDK 36, applicationId)
+|   |   |   |-- src/main/AndroidManifest.xml      # REQUEST_INSTALL_PACKAGES, FileProvider
+|   |   |   |-- src/main/res/xml/file_paths.xml   # FileProvider path definitions
+|   |   |   `-- src/main/kotlin/com/openaamps/open_aamps/
+|   |   |       `-- MainActivity.kt               # MethodChannel for in-app APK installer
+|   |   `-- local.properties                      # Flutter version 1.2.7 (Build 23)
 |   |-- lib/
-|   |   |-- models/               # Domain entities (Track, Playlist, UserProfile, Account)
-|   |   |-- repositories/         # UserDataRepository, AuthRepository (clean architecture)
+|   |   |-- models/                               # Domain models (Track, Playlist, UserProfile)
+|   |   |-- repositories/                         # Data layer repositories
 |   |   |-- services/
-|   |   |   |-- spotify_service.dart          # Real Spotify Web API & Embed Next.js scraper
-|   |   |   |-- youtube_service.dart          # YouTube Data API v3 & Explode stream extractor
-|   |   |   |-- artist_metadata_service.dart  # Deezer 1000x1000 CDN portraits & taste affinity
-|   |   |   |-- audio_player_service.dart     # JustAudio wrapper, 8D/16D DSP, 15-band EQ
-|   |   |   |-- concert_service.dart          # Online Concert Arena & crowd sync
-|   |   |   |-- party_service.dart            # P2P Wi-Fi jam session host/client
-|   |   |   `-- update_service.dart           # In-app canonical package update checker
-|   |   |-- views/                # HomeView, SearchView, LibraryView, PlayerView, ArtistView
-|   |   `-- widgets/              # ArtistPortrait, AccountSyncModal, EqualizerModal, AppAlert
-|   `-- test/                     # Unit, widget, and clean-architecture boundary tests
-|-- releases/                     # Binary build artifacts & package manifests
-|   |-- OpenAamps-v1.2.7.apk      # Production Android APK
-|   |-- OpenAamps-latest.apk      # Canonical Android APK symlink/copy
-|   |-- OpenAamps-v1.2.7.ipa      # Standalone iOS Application Bundle
-|   |-- OpenAamps-latest.ipa      # Canonical iOS IPA copy
-|   `-- altstore.json             # Production AltStore repository feed
-`-- scripts/                      # Build automation & tooling
-    `-- build_ios_ipa.py          # Standalone Mach-O arm64 IPA generator & packager
+|   |   |   |-- cloudflare_spotify_service.dart   # Edge gateway client (search, canvas, stream)
+|   |   |   |-- spotify_service.dart              # Spotify Web API & embed scraper
+|   |   |   |-- youtube_service.dart              # YouTube Explode stream extractor
+|   |   |   |-- audio_player_service.dart         # JustAudio, DSP, 8D/16D spatial audio
+|   |   |   |-- equalizer_service.dart            # 15-band parametric equalizer
+|   |   |   |-- lyrics_service.dart               # Edge prioritized synced LRC lyrics
+|   |   |   |-- party_service.dart                # Collaborative Jam room sync
+|   |   |   |-- pi_aamps_service.dart             # Raspberry Pi DAC casting client
+|   |   |   |-- settings_service.dart             # SharedPreferences settings persistence
+|   |   |   `-- update_service.dart               # In-app APK downloader & installer bridge
+|   |   `-- views/                                # HomeView, SearchView, LibraryView, PlayerView, SettingsView
+|   `-- test/                                     # Architecture & unit tests
+`-- releases/                                     # Output release binaries
+    |-- OpenAamps-release.apk                     # Current signed Android APK
+    `-- altstore.json                             # AltStore source distribution manifest
 ```
 
 ---
 
-## 3. Subsystem Architecture
+## 7. 9-Week Production Sprint Roadmap
 
-### 3.1 Real Streaming & Account Synchronization
-OpenAAMPS adheres to a strict **Zero Mock / Zero Stock Data** policy:
+A structured engineering roadmap for the core team to redeploy, scale, and maintain the OpenAAMPS platform:
 
-- **Spotify Integration (`SpotifyService`)**:
-  - Live Bearer Token OAuth: Queries official Spotify Web API endpoints:
-    - `/v1/me`: Profile picture, display name, subscriber tier.
-    - `/v1/me/top/artists`: Top listened artists with official Spotify CDN covers (`i.scdn.co`).
-    - `/v1/me/top/tracks` & `/v1/me/player/recently-played`: Listening history and playback telemetry.
-    - `/v1/me/playlists`: User playlist hierarchy with track counts.
-  - Public Next.js Embed Scraper: Automatically scrapes tracklists, durations, artists, and covers from any `open.spotify.com/playlist/...` or `open.spotify.com/album/...` link without API credentials.
-- **YouTube Music Integration (`YoutubeService`)**:
-  - Authenticated Google/YouTube sync via Data API v3: `/v3/playlists?mine=true` and `/v3/videos?myRating=like`.
-  - Channel / Public Playlist Resolver: Resolves `@handle` uploads or playlist IDs into high-resolution playable tracks via `YoutubeExplode`.
-  - Rate-Bypass Engine: Prioritizes itag 18 (360p MP4 muxed AAC stereo) and itag 140 (AAC 320kbps) with `ratebypass=yes`, eliminating HTTP 403 Forbidden throttling.
-- **Universal Artist Metadata Engine (`ArtistMetadataService`)**:
-  - Queries Deezer Search API for verified, uncompressed 1000x1000 artist portraits (`picture_xl`).
-  - Fallback to iTunes Search API for complete discography verification.
-  - Persistent caching in `SharedPreferences` (`artist_img_{name}`) for instant offline rendering.
-  - `getDynamicArtists()` analyzes listening sessions, favorites, and playlists to dynamically compute individual taste affinity.
-- **`ArtistPortrait` Widget**:
-  - Unified circular/rounded avatar renderer with shimmer loading placeholders and monogram initial fallbacks. Rejects generic stock photo URLs.
+```
+[Weeks 1-2: Core Edge & Auth Decoupling]
+- Deploy Cloudflare Worker Edge Gateway across global edge points of presence (`npm run deploy`).
+- Implement automatic anonymous token rotation with 5-minute pre-expiry refresh.
+- Harden the `sp_dc` cookie session vault for authentic user library imports.
+- Establish the HTTP 206 chunked byte-range stream proxy with `Accept-Ranges: bytes`.
+- Milestone: Zero-failure anonymous catalog search and 1-tap account sync.
 
-### 3.2 Audiophile Audio DSP Engine
-Built on `just_audio` with low-level spatial processing:
-- **10/15-Band Parametric Equalizer**: 32Hz to 16kHz graphic EQ with audiophile presets (Bass Boost, Vocal Clarity, Treble Air, Hi-Fi Flat).
-- **AutoEq Calibration**: Database of frequency response corrections for over 2,500 headphone models.
-- **8D & 16D Binaural Orbital Engine**:
-  - **Orbital Azimuth Trajectory**: Evaluates sound source position along the horizontal plane $\theta(t) = \omega \cdot t$ where angular frequency $\omega_{8D} = 0.08\text{ rad/s}$ (~12s per orbit) and $\omega_{16D} = 0.16\text{ rad/s}$ with a dual harmonic vertical figure-8 elevation cycle.
-  - **Doppler Micro-Pitch Shifts**: Physically alters perceived playback frequency as the sound source approaches and recedes from each ear:
-    $$\Delta f = 1.0 + 0.008 \cdot \sin(\theta)$$
-  - **Pinna HRTF (Head-Related Transfer Function) Treble Attenuation**: When the orbital azimuth passes behind the listener's head ($\cos(\theta) < 0$), high-frequency acoustic shadowing is simulated by dynamically attenuating equalizer bands between 2.5kHz and 16kHz by up to -6.0dB, reproducing natural ear flap (pinna) filtering.
-  - **Dynamic Proximity & Loudness Swell**: Synchronously modulates track volume and Android `LoudnessEnhancer` target gain (up to +3.5dB) as the source passes through close proximity points.
-- **Dynamic Codec Management**: Adaptive streaming between AAC 320kbps, Opus 160kbps, and lossless FLAC (24-bit 96kHz).
+[Weeks 3-4: Multi-Engine Audio Pipeline & Canvas]
+- Finalize concurrent query dispatch (Spotify metadata + YouTube 320kbps streams).
+- Configure dynamic audio codec fallback: FLAC 24-bit -> AAC 320kbps -> OPUS 160kbps.
+- Integrate the Spotify Canvas vertical looping MP4 scraper into the player background layer.
+- Deploy the low-latency synchronized LRC lyrics engine with word tokens.
+- Milestone: Full-screen player with live Canvas video and syllable-synced lyrics.
 
-### 3.3 Online Concert Arena
-Virtual live performance platform (`ConcertService`):
-- **Stage Broadcasts**: Curated and user-hosted virtual concerts (e.g. Coldplay at Wembley Stadium Arena, Daft Punk Alive 2007).
-- **Live Stage Setlist Integration**: Interactive concert setlist rendered directly on the live stage view with real-time active track indicators, track durations, and 1-tap playback that automatically re-applies venue-specific acoustic impulse filters.
-- **4 Venue Acoustic Impulse Models**:
-  - *Stadium Mega-Bass*: High-power sub-bass resonance, long reverberation tail (2.4s).
-  - *Arena Reverb*: Expansive mid-range hall reflections with distinct spatial decay.
-  - *Amphitheater Surround*: Semi-open outdoor diffusion with wide lateral stereo spread.
-  - *Underground Club*: Tight low-end punch, punchy early reflections, low decay time.
-- **Seat Booking Passes**: Generates unique verifiable passes (`ConcertBookingPass`) across General Admission, VIP Front Row Pit, and Backstage.
-- **Crowd Synchronization**: Interactive synchronized crowd cheering, live applause audio effects, and digital glowstick telemetry.
+[Weeks 5-6: Audiophile DSP & Spatial Audio Core]
+- Optimize the 15-band parametric equalizer native bridge for Android and iOS.
+- Calibrate the 8D/16D binaural orbital spatial audio engine (Doppler shifts, pinna HRTF).
+- Enforce continuous EBU R128 loudness normalization (-14 LUFS target).
+- Conduct audio latency benchmarking on physical test devices.
+- Milestone: Studio-grade acoustic processing with 0 audio dropout or distortion.
 
-### 3.4 P2P Wi-Fi Music Jam (Offline-First)
-Decentralized collaborative listening (`PartyService`):
-- **Zero Cloud Dependency**: Host device spins up an embedded HTTP/WebSocket server (`PartyHostServer`) on local Wi-Fi port `8765`.
-- **Direct IP Joining**: Peers can connect directly via host local IP (e.g., `192.168.1.150:8765`) or standard 6-character room codes (`JAM-XXXX`).
-- **Automatic UDP Peer Discovery**: UDP broadcast beacon on `255.255.255.255:8766` periodically broadcasts room identity for zero-configuration discovery on the local subnet.
-- **Clock Synchronization**: Periodic heartbeat messages adjust playback timestamp offsets to achieve sub-15ms inter-device sync across peers.
-- **Fault-Tolerant Cloud Fallback**: All Firestore WAN connections are wrapped in graceful offline fallbacks; if Firestore is uninitialized or unauthenticated, local Wi-Fi jamming operates with zero errors and zero crashes.
+[Weeks 7-8: Hardware Casting & Collaborative Jamming]
+- Optimize Raspberry Pi Wi-Fi/UDP streaming bridge with mDNS auto-discovery.
+- Deploy Cloudflare KV edge-backed Jam Rooms with sub-25ms synchronization.
+- Implement offline-first local P2P Wi-Fi jamming fallback on port 8765.
+- Validate native in-app APK installer workflow with SHA-256 package verification.
+- Milestone: Simultaneous casting to Pi hardware and multi-device collaborative jamming.
 
-### 3.5 Figma Design System Specification
-The visual design language is codified in `frontend/design_showcase.html`:
-- **Canvas Base**: AMOLED True Black (`#000000`) for battery efficiency and high visual contrast.
-- **Surface Elevation**: Zinc containers (`#121214` and `#1E1E22`) with subtle 1px border borders (`rgba(255,255,255,0.08)` to `0.12`).
-- **Color Accents**:
-  - Electric Purple (`#A855F7`): Now playing and equalizer primary tone.
-  - Neon Sunset Orange (`#F97316`): Home view floating play buttons and highlights.
-  - Emerald Green (`#10B981` / `#22C55E`): pi-aamps hardware connection indicators and verified status.
-- **Typography Tokens**:
-  - Display Header: Space Grotesk 800 (28pt) with -0.6 tracking.
-  - Now Playing Title: Inter Bold (22pt) with -0.4 tracking.
-  - Artist Subhead: Inter Medium (14pt to 15pt) in Zinc-400 (`#A1A1AA`).
-  - Codec & Telemetry: JetBrains Mono (10pt to 11pt).
-- **Geometric Radii**:
-  - Album Squircles: 14px (3-column grid) to 28px (Now Playing hero).
-  - Floating Action Buttons: Circular 9999px with soft 20px blur drop shadows.
-  - Zero Overflow Guarantee: Built with responsive `LayoutBuilder` and `SingleChildScrollView`.
+[Week 9: Hardening, Packaging & Release]
+- Configure automated GitHub Actions build matrix for Android APK and iOS IPA.
+- Validate cross-platform compatibility across Android 12-16 and iOS 16-18.
+- Conduct final release audit (0 compiler warnings, 0 lints, strictly zero emojis).
+- Deploy production release artifacts to GitHub and the web distribution portal.
+- Milestone: Production v1.3.0 release ready for worldwide deployment.
+```
 
 ---
 
-## 4. Release & Packaging Pipeline
+## 8. Verification & Quality Standards
 
-### Version Standard: `1.2.7+23`
-- **Application ID**: `com.aamps.openaamps`
-- **Android Target**: SDK 36 (compileSdk), minSdk 21, targetSdk 35
-- **iOS Target**: iOS 14.0+, 64-bit ARM (`arm64`)
+Every pull request and deployment must satisfy these strict quality gates:
 
-### Release Artifacts
-All production packages reside in `releases/`:
-- `OpenAamps-v1.2.7.apk` & `OpenAamps-latest.apk`: Signed Android application package.
-- `OpenAamps-v1.2.7.ipa` & `OpenAamps-latest.ipa`: iOS application archive containing Mach-O ARM64 binaries and Flutter assets.
-- `altstore.json`: AltStore / SideStore compatible repository manifest.
-
-### Web Distribution Endpoints (`backend/main.py`)
-- `GET /api/app/download`: Delivers the latest production APK with `Content-Disposition: attachment; filename="OpenAamps-v1.2.7.apk"`.
-- `GET /api/app/download-ipa`: Delivers the latest iOS IPA with `Content-Disposition: attachment; filename="OpenAamps-v1.2.7.ipa"`.
-- `GET /api/app/info`: JSON metadata with version, download URLs, and package name.
-- `GET /altstore.json`: Serves the AltStore repository manifest.
-- `GET /download` or `GET /download.html`: Serves the download showcase website.
+| Component | Target Directory | Verification Command | Required Result |
+| :--- | :--- | :--- | :--- |
+| **Mobile Client** | `mobile/` | `flutter analyze lib/` | **0 errors, 0 warnings, 0 lints** |
+| **Edge Gateway** | `cloudflare/` | `npx tsc --noEmit` | **Clean exit code 0** |
+| **Test Suite** | `mobile/` | `flutter test` | **All test suites pass** |
+| **Physical Hardware** | Connected Device | `adb install -r ...` | **Streamed install success** |
+| **Emoji Policy** | Entire Workspace | Visual & Automated Audit | **Strictly zero emojis** |
 
 ---
 
-## 5. Development & Verification Guide
+## 9. Hardware & Deployment Runbook
 
-### Prerequisites
-- Flutter 3.29+ / Dart 3.7+
-- Android SDK Platform 36 & Platform-Tools (ADB)
-- Python 3.10+ with `fastapi`, `uvicorn`, `pydantic`
-- Node.js / NPM (optional for web tooling)
-
-### Core Commands
-
+### Deploy Cloudflare Edge Gateway
 ```bash
-# 1. Analyze Dart Code (Must report 0 issues)
+cd cloudflare
+npm install
+npm run deploy
+```
+
+### Build Android Release APK
+```bash
 cd mobile
-dart analyze lib/
+flutter build apk --release
+```
 
-# 2. Run Comprehensive Test Suite
-flutter test
-
-# 3. Build Production Android APK
-flutter build apk --debug
-
-# 4. Generate iOS IPA Package & AltStore JSON
-cd ..
-python scripts/build_ios_ipa.py
-
-# 5. Install on Connected Android Device
+### Install and Launch on Physical Android Device
+```bash
 adb devices
-adb install -r releases/OpenAamps-v1.2.7.apk
+adb -s <device_id> install -r build/app/outputs/flutter-apk/app-release.apk
+adb -s <device_id> shell am start -n com.aamps.openaamps/com.openaamps.open_aamps.MainActivity
+```
 
-# 6. Launch Mobile App via ADB
-adb shell am start -n com.aamps.openaamps/com.openaamps.open_aamps.MainActivity
+### Build iOS IPA (AltStore / TrollStore)
+```bash
+cd mobile
+flutter build ipa --no-codesign
+```
 
-# 7. Run Backend Development Server
+### Run Raspberry Pi Backend
+```bash
 cd backend
 python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
-
----
-
-## 6. Sideloading Instructions for End Users
-
-### Android
-1. Download `OpenAamps-v1.2.7.apk` from the web portal (`/download`).
-2. When prompted, enable "Install unknown apps" in system settings.
-3. Tap Install. Future updates will overwrite in place under `com.aamps.openaamps`.
-
-### iOS (iPhone & iPad)
-1. **AltStore / SideStore**: Add `https://raw.githubusercontent.com/SharadS28N/pi-aamps-and-openaamps/main/releases/altstore.json` as a source, or tap **1-Tap Add to AltStore** on the download page.
-2. **Sideloadly / Scarlet / TrollStore**: Download `OpenAamps-v1.2.7.ipa` and drag into the sideloading tool using any free Apple ID.
-3. **Safari Web App (PWA)**: Navigate to the web player in Safari, tap **Share**, and select **Add to Home Screen**.
-
----
-
-## 7. Distributed Streaming Architecture & Playback Lifecycle Specification
-
-OpenAAMPS is architected around the design principles of modern global streaming platforms (Spotify, YouTube Music, Apple Music), coordinating a distributed ecosystem:
-
-```
-+---------------------------------------------------------------------------------------+
-|                                    CLIENT APPLICATION                                 |
-|                                                                                       |
-|  [ Cold Boot & Capability Verification ]                                              |
-|      |                                                                                |
-|      v                                                                                |
-|  [ Idle Playback Engine (No phantom track, activeTrack = null) ]                      |
-|      |                                                                                |
-|      v                                                                                |
-|  [ Dynamic Catalog Fetch: Trending, Curated Moods, Taste Matrix ]                     |
-+------------------------------------------+--------------------------------------------+
-                                           | User Selects Track
-                                           v
-+---------------------------------------------------------------------------------------+
-|                                AUDIO DELIVERY PIPELINE                                |
-|                                                                                       |
-|  1. Stream Resolution: YouTube / Invidious / Local Piped CDN Cache                    |
-|  2. Adaptive Delivery: Chunked HTTP proxy with prefetch buffer                        |
-|  3. Hardware Audio Pipeline: Native decoders (AAC-LC / OPUS / FLAC)                   |
-|  4. DSP Processing: Android 10-Band EQ, Loudness Enhancer, Doppler 8D/16D Orbital     |
-|  5. OS Sample Routing: PCM audio fed to Android AudioTrack / PipeWire / Bluetooth A2DP|
-|  6. UI State Emergence: Mini-player slides in, Now Playing queue populated            |
-+---------------------------------------------------------------------------------------+
-```
-
-### 1. Cold Boot & Idle State Lifecycle
-- **Clean Initial State**: Upon cold boot, `_activeTrack` is `null` and `AudioPlayerService` is in an `idle` processing state.
-- **No Hardcoded Playback**: The application does NOT auto-populate a default song or force a phantom mini-player on launch. The bottom navigation bar renders flush with the screen base until playback is initiated.
-- **Device & Hardware Capabilities**: Permissions for notifications (Android 13+ lock screen media controls) and audio outputs are verified asynchronously without blocking initial catalog presentation.
-
-### 2. Metadata Catalog Delivery & CDN Caching
-- **Home View Delivery**: Structured metadata (track IDs, titles, artists, albums, artwork CDN URLs, durations, codecs) is requested and rendered.
-- **Dynamic Recent vs. Trending**: When playback history exists, the user's authentic listening trail is showcased under *"Recently Played"*. On fresh boots with zero history, the interface gracefully transitions to *"Trending Hits"*, presenting diverse global chart-toppers.
-- **Cached Asset Pipelines**: Remote artwork thumbnails are cached locally on device storage to prevent redundant network consumption.
-
-### 3. Audio Delivery, Stream Resolution & PCM Decoding Pipeline
-- **Stream URL Resolution**: When the user taps a track, `YoutubeService` resolves the direct media stream endpoint.
-- **Local Proxy Streaming**: `LocalStreamProxy` streams media through a localhost HTTP server, handling chunked transfer encoding, unbounded byte-range requests, and pre-buffering.
-- **Low-Latency PCM Delivery**: Audio samples are decoded via native device decoders and fed into the OS audio subsystem.
-- **Mini-Player Emergence**: Upon track playback initialization, `NowPlayingBar` mounts smoothly at the bottom of the interface, providing rapid access to the full `PlayerView` sound studio.
