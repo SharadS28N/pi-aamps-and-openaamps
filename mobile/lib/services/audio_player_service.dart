@@ -491,6 +491,47 @@ class AudioPlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
+  void playNext(Track track) {
+    if (_queueIndex >= 0 && _queueIndex < _queue.length) {
+      _queue.insert(_queueIndex + 1, track);
+    } else {
+      _queue.add(track);
+    }
+    notifyListeners();
+  }
+
+  void removeFromQueue(int index) {
+    if (index >= 0 && index < _queue.length) {
+      _queue.removeAt(index);
+      if (index < _queueIndex) {
+        _queueIndex--;
+      }
+      notifyListeners();
+    }
+  }
+
+  void reorderQueue(int oldIndex, int newIndex) {
+    if (oldIndex < newIndex) {
+      newIndex -= 1;
+    }
+    final item = _queue.removeAt(oldIndex);
+    _queue.insert(newIndex, item);
+    if (_queueIndex == oldIndex) {
+      _queueIndex = newIndex;
+    } else if (oldIndex < _queueIndex && newIndex >= _queueIndex) {
+      _queueIndex--;
+    } else if (oldIndex > _queueIndex && newIndex <= _queueIndex) {
+      _queueIndex++;
+    }
+    notifyListeners();
+  }
+
+  void clearQueue() {
+    _queue.clear();
+    _queueIndex = -1;
+    notifyListeners();
+  }
+
   /// Called when a track finishes playing and loopMode is not LoopMode.one
   Future<void> _handleTrackCompletion() async {
     // If queue has next track, play it

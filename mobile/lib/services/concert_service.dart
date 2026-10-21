@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/track.dart';
 import 'audio_player_service.dart';
 import 'equalizer_service.dart';
+import 'firebase_service.dart';
 
 enum StagePerspective {
   frontRow,
@@ -87,11 +88,13 @@ class LiveConcert {
   final String artist;
   final String tourName;
   final String venueName;
+  final String venueId;
   final String artworkUrl;
   final String bannerUrl;
   final int baseAudience;
-  final String status;
-  final bool isLiveNow;
+  String status;
+  bool isLiveNow;
+  final bool isVirtual;
   final bool isPaid;
   final double ticketPrice;
   final String scheduledTime;
@@ -99,6 +102,12 @@ class LiveConcert {
   int bookedSeats;
   final List<Track> setlist;
   final List<String> highlights;
+  Color stageLightColor;
+  String currentSongTitle;
+  String currentSongArtist;
+  double crowdEnergy;
+  String announcement;
+  final String hostUid;
 
   LiveConcert({
     required this.id,
@@ -106,11 +115,13 @@ class LiveConcert {
     required this.artist,
     required this.tourName,
     required this.venueName,
+    this.venueId = 'wembley',
     required this.artworkUrl,
     required this.bannerUrl,
     required this.baseAudience,
     required this.status,
     required this.isLiveNow,
+    this.isVirtual = true,
     this.isPaid = false,
     this.ticketPrice = 0.0,
     this.scheduledTime = 'Scheduled',
@@ -118,7 +129,93 @@ class LiveConcert {
     this.bookedSeats = 38400,
     required this.setlist,
     required this.highlights,
+    this.stageLightColor = const Color(0xFF00F2FE),
+    this.currentSongTitle = '',
+    this.currentSongArtist = '',
+    this.crowdEnergy = 0.85,
+    this.announcement = '',
+    this.hostUid = '',
   });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'tour_name': tourName,
+    'venue_name': venueName,
+    'venue_id': venueId,
+    'artwork_url': artworkUrl,
+    'banner_url': bannerUrl,
+    'base_audience': baseAudience,
+    'status': status,
+    'is_live_now': isLiveNow,
+    'is_virtual': isVirtual,
+    'is_paid': isPaid,
+    'ticket_price': ticketPrice,
+    'scheduled_time': scheduledTime,
+    'total_seats': totalSeats,
+    'booked_seats': bookedSeats,
+    'highlights': highlights,
+    'stage_light_color': stageLightColor.toARGB32(),
+    'current_song_title': currentSongTitle,
+    'current_song_artist': currentSongArtist,
+    'crowd_energy': crowdEnergy,
+    'announcement': announcement,
+    'host_uid': hostUid,
+    'setlist': setlist.map((t) => t.toJson()).toList(),
+  };
+
+  factory LiveConcert.fromJson(Map<String, dynamic> json) {
+    final setlistJson = json['setlist'] as List? ?? [];
+    final setlist = setlistJson.map((t) {
+      if (t is Map<String, dynamic>) {
+        return Track.fromJson(t);
+      }
+      return Track(
+        id: 'track_${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Live Song',
+        artist: json['artist'] ?? 'Artist',
+        album: json['title'] ?? 'Live',
+        duration: const Duration(minutes: 3, seconds: 30),
+        artworkUrl: json['artwork_url'] ?? '',
+        streamUrl: '',
+      );
+    }).toList();
+
+    final highlightsList = (json['highlights'] as List?)?.map((e) => e.toString()).toList() ??
+        ['Direct Artist Stream', 'Binaural 8D Audio', 'Live Stage Lighting'];
+
+    final colorVal = json['stage_light_color'];
+    final color = colorVal is int ? Color(colorVal) : const Color(0xFF00F2FE);
+
+    return LiveConcert(
+      id: json['id'] ?? 'concert_${DateTime.now().millisecondsSinceEpoch}',
+      title: json['title'] ?? 'Live Concert',
+      artist: json['artist'] ?? 'Artist',
+      tourName: json['tour_name'] ?? 'World Tour',
+      venueName: json['venue_name'] ?? 'Online Stadium Arena',
+      venueId: json['venue_id'] ?? 'wembley',
+      artworkUrl: json['artwork_url'] ?? '',
+      bannerUrl: json['banner_url'] ?? '',
+      baseAudience: (json['base_audience'] as num?)?.toInt() ?? 1000,
+      status: json['status'] ?? 'SCHEDULED BROADCAST',
+      isLiveNow: json['is_live_now'] ?? false,
+      isVirtual: json['is_virtual'] ?? true,
+      isPaid: json['is_paid'] ?? false,
+      ticketPrice: (json['ticket_price'] as num?)?.toDouble() ?? 0.0,
+      scheduledTime: json['scheduled_time'] ?? 'Live Now',
+      totalSeats: (json['total_seats'] as num?)?.toInt() ?? 5000,
+      bookedSeats: (json['booked_seats'] as num?)?.toInt() ?? 1,
+      setlist: setlist,
+      highlights: highlightsList,
+      stageLightColor: color,
+      currentSongTitle: json['current_song_title'] ?? '',
+      currentSongArtist: json['current_song_artist'] ?? '',
+      crowdEnergy: (json['crowd_energy'] as num?)?.toDouble() ?? 0.85,
+      announcement: json['announcement'] ?? '',
+      hostUid: json['host_uid'] ?? '',
+    );
+  }
 }
 
 class ConcertBookingPass {
@@ -127,14 +224,16 @@ class ConcertBookingPass {
   final String concertTitle;
   final String artist;
   final String venueName;
-  final String tier; // "General Admission", "VIP Front Row Pit", "Backstage Pass"
-  final String seatNumber; // "Section A • Row 4 • Seat 12"
+  final String tier;
+  final String seatNumber;
   final double price;
   final bool isPaid;
   final DateTime bookedAt;
   final String passCode;
+  final String qrData;
+  String status;
 
-  const ConcertBookingPass({
+  ConcertBookingPass({
     required this.id,
     required this.concertId,
     required this.concertTitle,
@@ -146,6 +245,8 @@ class ConcertBookingPass {
     required this.isPaid,
     required this.bookedAt,
     required this.passCode,
+    this.qrData = '',
+    this.status = 'valid',
   });
 
   Map<String, dynamic> toJson() => {
@@ -160,6 +261,8 @@ class ConcertBookingPass {
     'is_paid': isPaid,
     'booked_at': bookedAt.toIso8601String(),
     'pass_code': passCode,
+    'qr_data': qrData.isNotEmpty ? qrData : 'OPENAAMPS:CONCERT:$concertId:PASS:$passCode',
+    'status': status,
   };
 
   factory ConcertBookingPass.fromJson(Map<String, dynamic> json) => ConcertBookingPass(
@@ -174,6 +277,8 @@ class ConcertBookingPass {
     isPaid: json['is_paid'] ?? false,
     bookedAt: DateTime.tryParse(json['booked_at'] ?? '') ?? DateTime.now(),
     passCode: json['pass_code'] ?? 'PASS-1000',
+    qrData: json['qr_data'] ?? '',
+    status: json['status'] ?? 'valid',
   );
 }
 
@@ -195,6 +300,26 @@ class FanShoutout {
     required this.avatarColor,
     required this.timestamp,
   });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'user_name': userName,
+    'city': city,
+    'message': message,
+    'badge': badge,
+    'avatar_color': avatarColor.toARGB32(),
+    'timestamp': timestamp.toIso8601String(),
+  };
+
+  factory FanShoutout.fromJson(Map<String, dynamic> json) => FanShoutout(
+    id: json['id'] ?? '',
+    userName: json['user_name'] ?? 'Fan',
+    city: json['city'] ?? 'Arena',
+    message: json['message'] ?? '',
+    badge: json['badge'],
+    avatarColor: json['avatar_color'] is int ? Color(json['avatar_color']) : const Color(0xFF1DB954),
+    timestamp: DateTime.tryParse(json['timestamp'] ?? '') ?? DateTime.now(),
+  );
 }
 
 class FloatingReaction {
@@ -221,6 +346,9 @@ class ConcertService extends ChangeNotifier {
   Timer? _audienceTimer;
   Timer? _shoutoutTimer;
   AudioPlayer? _sfxPlayer;
+  StreamSubscription? _concertsStreamSub;
+  StreamSubscription? _userTicketsStreamSub;
+  StreamSubscription? _stageTelemetrySub;
 
   // Active Venue configuration
   static const List<ConcertVenue> availableVenues = [
@@ -289,7 +417,7 @@ class ConcertService extends ChangeNotifier {
   // Active concert selection
   late LiveConcert _currentConcert;
   int _liveAudienceCount = 38450;
-  bool _isStageLive = false; // Default: OFF / Dark Arena unless hosted or active!
+  bool _isStageLive = false;
   bool _isConcertAcousticsActive = true;
   bool _isCrowdAmbienceEnabled = true;
   bool _isPiBroadcastEnabled = false;
@@ -327,7 +455,7 @@ class ConcertService extends ChangeNotifier {
   final List<LiveConcert> _hostedConcerts = [];
   List<LiveConcert> get allConcerts => [..._hostedConcerts, ...curatedConcerts];
 
-  // Curated Concert Lineup with Booking & Seat Availability
+  // Curated Concert Lineup
   final List<LiveConcert> curatedConcerts = [
     LiveConcert(
       id: 'coldplay_buenos_aires',
@@ -335,6 +463,7 @@ class ConcertService extends ChangeNotifier {
       artist: 'Coldplay',
       tourName: 'Music of the Spheres World Stadium Tour',
       venueName: 'Estadio River Plate Arena',
+      venueId: 'wembley',
       artworkUrl: 'https://i.scdn.co/image/ab6761610000e5eb989ed050d2364ec46505a43d',
       bannerUrl: 'https://i.ytimg.com/vi/bZ_6mJbB_pY/hqdefault.jpg',
       baseAudience: 72480,
@@ -377,16 +506,6 @@ class ConcertService extends ChangeNotifier {
           streamUrl: '',
           codec: 'AAC 320kbps',
         ),
-        Track(
-          id: 'VPRjCeoBqrI',
-          title: 'A Sky Full of Stars (Confetti Blast)',
-          artist: 'Coldplay',
-          album: 'Live in Buenos Aires',
-          duration: const Duration(minutes: 4, seconds: 35),
-          artworkUrl: 'https://i.ytimg.com/vi/VPRjCeoBqrI/hqdefault.jpg',
-          streamUrl: '',
-          codec: 'AAC 320kbps',
-        ),
       ],
     ),
     LiveConcert(
@@ -395,6 +514,7 @@ class ConcertService extends ChangeNotifier {
       artist: 'The Weeknd',
       tourName: 'After Hours Til Dawn Global Stadium Tour',
       venueName: 'SoFi Stadium Arena',
+      venueId: 'wembley',
       artworkUrl: 'https://i.scdn.co/image/ab6761610000e5eb214f3cf1cbe713969e06e271',
       bannerUrl: 'https://i.ytimg.com/vi/4NRXx6U8ABQ/hqdefault.jpg',
       baseAudience: 68900,
@@ -417,26 +537,6 @@ class ConcertService extends ChangeNotifier {
           streamUrl: '',
           codec: 'FLAC 24-bit 96kHz',
         ),
-        Track(
-          id: '34Na4j8AVgA',
-          title: 'Starboy (Stadium Bass Drop)',
-          artist: 'The Weeknd',
-          album: 'Live at SoFi Stadium',
-          duration: const Duration(minutes: 3, seconds: 55),
-          artworkUrl: 'https://i.ytimg.com/vi/34Na4j8AVgA/hqdefault.jpg',
-          streamUrl: '',
-          codec: 'AAC 320kbps',
-        ),
-        Track(
-          id: 'XXYlFuWEuKI',
-          title: 'Save Your Tears (Acoustic Echo)',
-          artist: 'The Weeknd',
-          album: 'Live at SoFi Stadium',
-          duration: const Duration(minutes: 3, seconds: 40),
-          artworkUrl: 'https://i.ytimg.com/vi/XXYlFuWEuKI/hqdefault.jpg',
-          streamUrl: '',
-          codec: 'AAC 320kbps',
-        ),
       ],
     ),
     LiveConcert(
@@ -445,6 +545,7 @@ class ConcertService extends ChangeNotifier {
       artist: 'Taylor Swift',
       tourName: 'The Eras Stadium Tour',
       venueName: 'Wembley Stadium Arena',
+      venueId: 'wembley',
       artworkUrl: 'https://i.scdn.co/image/ab6761610000e5eb5a00969a4698c3132a15fbb0',
       bannerUrl: 'https://i.ytimg.com/vi/KudedLV0tP0/hqdefault.jpg',
       baseAudience: 88500,
@@ -467,93 +568,71 @@ class ConcertService extends ChangeNotifier {
           streamUrl: '',
           codec: 'FLAC 24-bit 96kHz',
         ),
-        Track(
-          id: 'b1kbLwvqugk',
-          title: 'Anti-Hero (Stadium Sing-Along)',
-          artist: 'Taylor Swift',
-          album: 'The Eras Tour Live',
-          duration: const Duration(minutes: 3, seconds: 20),
-          artworkUrl: 'https://i.ytimg.com/vi/b1kbLwvqugk/hqdefault.jpg',
-          streamUrl: '',
-          codec: 'AAC 320kbps',
-        ),
-        Track(
-          id: '-BjZmE2gtdo',
-          title: 'Lover (Live Piano Acoustic)',
-          artist: 'Taylor Swift',
-          album: 'The Eras Tour Live',
-          duration: const Duration(minutes: 3, seconds: 50),
-          artworkUrl: 'https://i.ytimg.com/vi/-BjZmE2gtdo/hqdefault.jpg',
-          streamUrl: '',
-          codec: 'AAC 320kbps',
-        ),
-      ],
-    ),
-    LiveConcert(
-      id: 'queen_live_aid',
-      title: 'Queen at Live Aid 1985 (Remastered)',
-      artist: 'Queen',
-      tourName: 'Live Aid Historic Broadcast',
-      venueName: 'Wembley Stadium 1985',
-      artworkUrl: 'https://i.scdn.co/image/ab6761610000e5ebce4f3d2f924e24cf7e7216a6',
-      bannerUrl: 'https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg',
-      baseAudience: 92000,
-      status: 'FREE ENCORE ARCHIVE',
-      isLiveNow: false,
-      isPaid: false,
-      ticketPrice: 0.0,
-      scheduledTime: 'Sunday at 6:00 PM GMT',
-      totalSeats: 100000,
-      bookedSeats: 92000,
-      highlights: ['Freddie Mercury Vocal Call', 'Radio Ga Ga Claps', 'Historic Stadium Roar'],
-      setlist: [
-        Track(
-          id: 'fJ9rUzIMcZQ',
-          title: 'Bohemian Rhapsody (Live Aid 1985)',
-          artist: 'Queen',
-          album: 'Live Aid 1985 Remaster',
-          duration: const Duration(minutes: 5, seconds: 55),
-          artworkUrl: 'https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg',
-          streamUrl: '',
-          codec: 'FLAC 24-bit 96kHz',
-        ),
-        Track(
-          id: 't63_dQzug5g',
-          title: 'Radio Ga Ga (Live Aid Clap Sync)',
-          artist: 'Queen',
-          album: 'Live Aid 1985 Remaster',
-          duration: const Duration(minutes: 4, seconds: 30),
-          artworkUrl: 'https://i.ytimg.com/vi/t63_dQzug5g/hqdefault.jpg',
-          streamUrl: '',
-          codec: 'AAC 320kbps',
-        ),
-        Track(
-          id: '04854XqcfCY',
-          title: 'We Are The Champions (Stadium Anthem)',
-          artist: 'Queen',
-          album: 'Live Aid 1985 Remaster',
-          duration: const Duration(minutes: 4, seconds: 05),
-          artworkUrl: 'https://i.ytimg.com/vi/04854XqcfCY/hqdefault.jpg',
-          streamUrl: '',
-          codec: 'AAC 320kbps',
-        ),
       ],
     ),
   ];
 
   ConcertService._internal() {
     _currentConcert = curatedConcerts[0];
-    _isStageLive = false; // Arena is OFF by default until an event is broadcasted!
+    _isStageLive = false;
     _liveAudienceCount = _currentConcert.baseAudience + _random.nextInt(350);
     _populateInitialShoutouts();
     _loadUserPasses();
     _initSfx();
+    _initFirebaseSync();
   }
 
   void _initSfx() {
     try {
       _sfxPlayer = AudioPlayer();
     } catch (_) {}
+  }
+
+  // --- Real-time Firebase Cloud Sync ---
+  void _initFirebaseSync() {
+    try {
+      // 1. Listen for new or updated concerts published to Firestore
+      _concertsStreamSub = FirebaseService.instance.streamConcerts().listen((docs) {
+        if (docs.isEmpty) return;
+        for (final doc in docs) {
+          try {
+            final concert = LiveConcert.fromJson(doc);
+            final idx = _hostedConcerts.indexWhere((c) => c.id == concert.id);
+            if (idx != -1) {
+              _hostedConcerts[idx] = concert;
+            } else {
+              _hostedConcerts.insert(0, concert);
+            }
+            if (_currentConcert.id == concert.id) {
+              _currentConcert = concert;
+              _isStageLive = concert.isLiveNow;
+              _lightstickColor = concert.stageLightColor;
+            }
+          } catch (_) {}
+        }
+        notifyListeners();
+      });
+
+      // 2. Listen for booked tickets from Firestore
+      _userTicketsStreamSub = FirebaseService.instance.streamUserTickets().listen((docs) {
+        if (docs.isEmpty) return;
+        for (final doc in docs) {
+          try {
+            final pass = ConcertBookingPass.fromJson(doc);
+            final idx = _userPasses.indexWhere((p) => p.id == pass.id);
+            if (idx != -1) {
+              _userPasses[idx] = pass;
+            } else {
+              _userPasses.insert(0, pass);
+            }
+          } catch (_) {}
+        }
+        _saveUserPasses();
+        notifyListeners();
+      });
+    } catch (e) {
+      debugPrint('[ConcertService] Firebase listeners init error: $e');
+    }
   }
 
   Future<void> _loadUserPasses() async {
@@ -588,8 +667,9 @@ class ConcertService extends ChangeNotifier {
     required double price,
   }) async {
     final passCode = 'PASS-${_random.nextInt(90000) + 10000}';
+    final passId = 'pass_${DateTime.now().millisecondsSinceEpoch}';
     final pass = ConcertBookingPass(
-      id: 'pass_${DateTime.now().millisecondsSinceEpoch}',
+      id: passId,
       concertId: concert.id,
       concertTitle: concert.title,
       artist: concert.artist,
@@ -600,13 +680,35 @@ class ConcertService extends ChangeNotifier {
       isPaid: price > 0,
       bookedAt: DateTime.now(),
       passCode: passCode,
+      qrData: 'OPENAAMPS:CONCERT:${concert.id}:PASS:$passCode',
+      status: 'valid',
     );
 
     _userPasses.insert(0, pass);
     concert.bookedSeats = math.min(concert.totalSeats, concert.bookedSeats + 1);
     await _saveUserPasses();
+
+    // Sync ticket booking to Firebase Firestore
+    FirebaseService.instance.saveConcertTicket(pass.toJson());
+
+    // Update booked seats on concert doc
+    FirebaseService.instance.updateConcertTelemetry(concert.id, {
+      'booked_seats': concert.bookedSeats,
+    });
+
     notifyListeners();
     return pass;
+  }
+
+  /// Mark a ticket pass as validated (gate admission verification)
+  Future<void> validatePass(String passId) async {
+    final idx = _userPasses.indexWhere((p) => p.id == passId);
+    if (idx != -1) {
+      _userPasses[idx].status = 'admitted';
+      await _saveUserPasses();
+      FirebaseService.instance.validateConcertTicket(passId);
+      notifyListeners();
+    }
   }
 
   void startBroadcast(LiveConcert concert) {
@@ -614,7 +716,16 @@ class ConcertService extends ChangeNotifier {
     _isStageLive = true;
     _startAudienceSimulation();
     _startShoutoutSimulation();
+    _listenToStageTelemetry(concert.id);
     applyCurrentAcoustics();
+
+    // Broadcast to Firestore
+    FirebaseService.instance.updateConcertTelemetry(concert.id, {
+      'is_live_now': true,
+      'status': 'ON STAGE NOW',
+      'live_audience_count': _liveAudienceCount,
+    });
+
     notifyListeners();
   }
 
@@ -622,6 +733,13 @@ class ConcertService extends ChangeNotifier {
     _isStageLive = false;
     _audienceTimer?.cancel();
     _shoutoutTimer?.cancel();
+    _stageTelemetrySub?.cancel();
+
+    FirebaseService.instance.updateConcertTelemetry(_currentConcert.id, {
+      'is_live_now': false,
+      'status': 'COMPLETED BROADCAST',
+    });
+
     notifyListeners();
   }
 
@@ -630,6 +748,8 @@ class ConcertService extends ChangeNotifier {
     _isStageLive = true;
     _startAudienceSimulation();
     _startShoutoutSimulation();
+    _listenToStageTelemetry(concert.id);
+
     if (concert.setlist.isNotEmpty) {
       audioService.playTrack(concert.setlist.first);
       applyCurrentAcoustics();
@@ -641,7 +761,92 @@ class ConcertService extends ChangeNotifier {
     _isStageLive = false;
     _audienceTimer?.cancel();
     _shoutoutTimer?.cancel();
+    _stageTelemetrySub?.cancel();
     notifyListeners();
+  }
+
+  // --- Real-time Singer Stage Telemetry Console Controls ---
+
+  /// Singer changes stage light color -> broadcasts to all fans via Firestore
+  void setStageLighting(Color color) {
+    _lightstickColor = color;
+    _currentConcert.stageLightColor = color;
+    FirebaseService.instance.updateConcertTelemetry(_currentConcert.id, {
+      'stage_light_color': color.toARGB32(),
+    });
+    notifyListeners();
+  }
+
+  /// Singer broadcasts a song from the setlist -> plays and syncs to all fans
+  void broadcastSetlistTrack(Track track, AudioPlayerService audioService) {
+    _currentConcert.currentSongTitle = track.title;
+    _currentConcert.currentSongArtist = track.artist;
+    audioService.playTrack(track);
+    applyCurrentAcoustics();
+
+    FirebaseService.instance.updateConcertTelemetry(_currentConcert.id, {
+      'current_song_title': track.title,
+      'current_song_artist': track.artist,
+    });
+    notifyListeners();
+  }
+
+  /// Singer broadcasts a live announcement to the entire arena audience
+  void broadcastAnnouncement(String message) {
+    _currentConcert.announcement = message;
+    FirebaseService.instance.updateConcertTelemetry(_currentConcert.id, {
+      'announcement': message,
+    });
+    notifyListeners();
+  }
+
+  /// Singer toggles live broadcast
+  void setBroadcastLive(bool live) {
+    _isStageLive = live;
+    _currentConcert.isLiveNow = live;
+    _currentConcert.status = live ? 'ON STAGE NOW' : 'SCHEDULED BROADCAST';
+
+    FirebaseService.instance.updateConcertTelemetry(_currentConcert.id, {
+      'is_live_now': live,
+      'status': _currentConcert.status,
+    });
+
+    if (live) {
+      _startAudienceSimulation();
+      _startShoutoutSimulation();
+    } else {
+      _audienceTimer?.cancel();
+      _shoutoutTimer?.cancel();
+    }
+    notifyListeners();
+  }
+
+  void _listenToStageTelemetry(String concertId) {
+    _stageTelemetrySub?.cancel();
+    _stageTelemetrySub = FirebaseService.instance.streamConcertTelemetry(concertId).listen((data) {
+      if (data == null) return;
+      if (data['stage_light_color'] is int) {
+        final c = Color(data['stage_light_color']);
+        _lightstickColor = c;
+        _currentConcert.stageLightColor = c;
+      }
+      if (data['current_song_title'] is String) {
+        _currentConcert.currentSongTitle = data['current_song_title'];
+      }
+      if (data['current_song_artist'] is String) {
+        _currentConcert.currentSongArtist = data['current_song_artist'];
+      }
+      if (data['announcement'] is String) {
+        _currentConcert.announcement = data['announcement'];
+      }
+      if (data['crowd_energy'] is num) {
+        _currentConcert.crowdEnergy = (data['crowd_energy'] as num).toDouble();
+      }
+      if (data['is_live_now'] is bool) {
+        _currentConcert.isLiveNow = data['is_live_now'];
+      }
+      notifyListeners();
+    });
   }
 
   void hostNewConcert({
@@ -651,6 +856,7 @@ class ConcertService extends ChangeNotifier {
     required List<Track> setlist,
     String? bannerUrl,
     String? tourName,
+    bool isVirtual = true,
     bool isPaid = false,
     double ticketPrice = 0.0,
     int totalSeats = 5000,
@@ -667,6 +873,7 @@ class ConcertService extends ChangeNotifier {
       artist: artist,
       tourName: tourName ?? '$artist Live Stage Arena',
       venueName: venue.name,
+      venueId: venueId,
       artworkUrl: setlist.isNotEmpty && setlist.first.artworkUrl.isNotEmpty
           ? setlist.first.artworkUrl
           : 'https://images.pexels.com/photos/1105666/pexels-photo-1105666.jpeg?auto=compress&cs=tinysrgb&w=500',
@@ -674,6 +881,7 @@ class ConcertService extends ChangeNotifier {
       baseAudience: 1450 + _random.nextInt(600),
       status: goLiveNow ? 'ON STAGE NOW' : 'SCHEDULED ONLINE EVENT',
       isLiveNow: goLiveNow,
+      isVirtual: isVirtual,
       isPaid: isPaid,
       ticketPrice: ticketPrice,
       scheduledTime: scheduledTime,
@@ -681,16 +889,23 @@ class ConcertService extends ChangeNotifier {
       bookedSeats: 1,
       highlights: ['Artist Direct Broadcast', 'DSP Binaural Spatialization', 'Crowd Interactive Wave'],
       setlist: setlist,
+      stageLightColor: venue.primaryColor,
+      hostUid: FirebaseService.instance.currentUserId ?? 'host_${DateTime.now().millisecondsSinceEpoch}',
     );
+
     _hostedConcerts.insert(0, concert);
     _currentConcert = concert;
     _currentVenue = venue;
     _liveAudienceCount = concert.baseAudience;
 
+    // Publish to Firestore
+    FirebaseService.instance.saveConcert(concert.toJson());
+
     if (goLiveNow) {
       _isStageLive = true;
       _startAudienceSimulation();
       _startShoutoutSimulation();
+      _listenToStageTelemetry(concert.id);
       applyCurrentAcoustics();
     }
     notifyListeners();
@@ -725,15 +940,6 @@ class ConcertService extends ChangeNotifier {
         avatarColor: const Color(0xFFFFB800),
         timestamp: DateTime.now().subtract(const Duration(minutes: 1)),
       ),
-      FanShoutout(
-        id: '4',
-        userName: 'Sarah_Swiftie',
-        city: 'Nashville, US',
-        message: 'Sent the audio to our living room Raspberry Pi speaker, stadium surround is real.',
-        badge: 'VIP',
-        avatarColor: const Color(0xFFEF4444),
-        timestamp: DateTime.now().subtract(const Duration(seconds: 40)),
-      ),
     ];
     _shoutouts.addAll(seedShoutouts);
   }
@@ -741,7 +947,7 @@ class ConcertService extends ChangeNotifier {
   void _startAudienceSimulation() {
     _audienceTimer?.cancel();
     _audienceTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      final delta = _random.nextInt(15) - 6; // -6 to +8 variation
+      final delta = _random.nextInt(15) - 6;
       _liveAudienceCount = math.max(1000, _liveAudienceCount + delta);
       notifyListeners();
     });
@@ -754,8 +960,6 @@ class ConcertService extends ChangeNotifier {
       ('Elena_M', 'Berlin, DE', 'The bass drop through the virtualizer is kicking so hard.', null, const Color(0xFFEF4444)),
       ('Carlos_R', 'Madrid, ES', 'Cheering from Spain! Sing it out loud.', 'VIP', const Color(0xFF00F2FE)),
       ('Chloe_K', 'Seoul, KR', 'My lightstick is in sync with the beat. Look at the arena glow.', 'FAN CLUB', const Color(0xFF1DB954)),
-      ('Marcus_LA', 'Los Angeles, US', 'Just switched to VIP Soundboard mode, pure master audio.', 'TOUR CREW', const Color(0xFFFFB800)),
-      ('Priya_D', 'Mumbai, IN', 'Fix You coming up next. Chills everywhere.', null, const Color(0xFFFFFFFF)),
     ];
 
     _shoutoutTimer = Timer.periodic(const Duration(seconds: 14), (_) {
@@ -777,7 +981,6 @@ class ConcertService extends ChangeNotifier {
     });
   }
 
-  // --- Venue & Acoustic Controls ---
   void setVenue(ConcertVenue venue) {
     _currentVenue = venue;
     applyCurrentAcoustics();
@@ -815,14 +1018,12 @@ class ConcertService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Calculates dynamic gain offsets based on Venue + Perspective and pushes to EqualizerService
   void applyCurrentAcoustics() {
     if (!_isConcertAcousticsActive) return;
 
     final eq = EqualizerService.instance;
     eq.setEnabled(true);
 
-    // Apply Venue EQ Base
     if (_currentVenue.enable16d) {
       eq.set16dAudio(true);
     } else if (_currentVenue.virtualizer >= 0.7) {
@@ -847,10 +1048,10 @@ class ConcertService extends ChangeNotifier {
     }
   }
 
-  // --- Concert Switcher ---
   void selectConcert(LiveConcert concert, AudioPlayerService audioService) {
     _currentConcert = concert;
     _liveAudienceCount = concert.baseAudience + _random.nextInt(500);
+    _listenToStageTelemetry(concert.id);
     if (concert.setlist.isNotEmpty) {
       audioService.playTrack(concert.setlist.first);
       applyCurrentAcoustics();
@@ -858,7 +1059,6 @@ class ConcertService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Converts any regular track currently playing into a live stadium concert performance
   void convertTrackToConcertPerformance(Track track, AudioPlayerService audioService) {
     final liveTrack = track.copyWith(
       title: '${track.title} (Live at ${_currentVenue.name})',
@@ -872,7 +1072,6 @@ class ConcertService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- Fan Interaction & Lightstick ---
   void toggleLightstick(bool active) {
     _isLightstickActive = active;
     notifyListeners();
@@ -905,6 +1104,9 @@ class ConcertService extends ChangeNotifier {
       timestamp: DateTime.now(),
     );
     _shoutouts.insert(0, shoutout);
+
+    // Sync shoutout to Firestore
+    FirebaseService.instance.postConcertShoutout(_currentConcert.id, shoutout.toJson());
     notifyListeners();
   }
 
@@ -927,12 +1129,14 @@ class ConcertService extends ChangeNotifier {
     });
   }
 
-  /// Plays synthesized stadium cheer burst / crowd applause effect
   Future<void> triggerCrowdCheer() async {
     triggerReaction('cheer');
     triggerReaction('fire');
     triggerReaction('spark');
     _liveAudienceCount += _random.nextInt(30) + 10;
+
+    // Send cheer to Firestore
+    FirebaseService.instance.sendConcertCheer(_currentConcert.id, 'cheer');
     notifyListeners();
   }
 
@@ -941,6 +1145,9 @@ class ConcertService extends ChangeNotifier {
     _audienceTimer?.cancel();
     _shoutoutTimer?.cancel();
     _sfxPlayer?.dispose();
+    _concertsStreamSub?.cancel();
+    _userTicketsStreamSub?.cancel();
+    _stageTelemetrySub?.cancel();
     super.dispose();
   }
 }

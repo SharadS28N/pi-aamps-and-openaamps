@@ -5,6 +5,8 @@ import 'package:just_audio/just_audio.dart';
 import '../services/audio_player_service.dart';
 import '../services/concert_service.dart';
 import '../widgets/concert_lightstick_modal.dart';
+import '../widgets/concert_ticket_pass_modal.dart';
+import '../widgets/singer_studio_modal.dart';
 import '../widgets/app_alert.dart';
 
 class ConcertView extends StatefulWidget {
@@ -342,6 +344,15 @@ class _ConcertViewState extends State<ConcertView> with TickerProviderStateMixin
                               'Seat confirmed: ${pass.seatNumber} (${pass.passCode})',
                               icon: Icons.check_circle_rounded,
                               isSuccess: true,
+                            );
+                            showModalBottomSheet(
+                              context: this.context,
+                              isScrollControlled: true,
+                              backgroundColor: Colors.transparent,
+                              builder: (_) => ConcertTicketPassModal(
+                                initialPass: pass,
+                                audioService: widget.audioService,
+                              ),
                             );
                           }
                         },
@@ -788,8 +799,44 @@ class _ConcertViewState extends State<ConcertView> with TickerProviderStateMixin
                         ),
                       ),
 
+                      // My Passes Icon Button
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.confirmation_number_rounded, color: Colors.white),
+                        tooltip: 'My Concert Passes',
+                        onPressed: () {
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) => ConcertTicketPassModal(
+                              audioService: widget.audioService,
+                            ),
+                          );
+                        },
+                      ),
+
+                      // Singer Studio Console Button
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.mic_external_on_rounded, color: Color(0xFF1DB954)),
+                        tooltip: 'Singer Stage Console',
+                        onPressed: () {
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) => SingerStudioModal(
+                              audioService: widget.audioService,
+                              concert: _concert.currentConcert,
+                            ),
+                          );
+                        },
+                      ),
+
                       // Host / Action Icon
                       IconButton(
+                        visualDensity: VisualDensity.compact,
                         icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white),
                         tooltip: 'Host Concert',
                         onPressed: _openHostConcertModal,
@@ -918,17 +965,29 @@ class _ConcertViewState extends State<ConcertView> with TickerProviderStateMixin
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
                   final pass = passes[index];
-                  return Container(
-                    width: 250,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF141414),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: primary.withValues(alpha: 0.3)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                  return GestureDetector(
+                    onTap: () {
+                      showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (_) => ConcertTicketPassModal(
+                          initialPass: pass,
+                          audioService: widget.audioService,
+                        ),
+                      );
+                    },
+                    child: Container(
+                      width: 250,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141414),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: primary.withValues(alpha: 0.3)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -974,8 +1033,9 @@ class _ConcertViewState extends State<ConcertView> with TickerProviderStateMixin
                         ),
                       ],
                     ),
-                  );
-                },
+                  ),
+                );
+              },
               ),
             ),
           ],
@@ -1196,6 +1256,42 @@ class _ConcertViewState extends State<ConcertView> with TickerProviderStateMixin
                       ),
                     ),
                   ),
+
+                  // Live Singer Stage Announcement Banner if active
+                  if (_concert.currentConcert.announcement.isNotEmpty)
+                    Positioned(
+                      top: 14,
+                      left: 14,
+                      right: 14,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1DB954).withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF1DB954).withValues(alpha: 0.45),
+                              blurRadius: 14,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.campaign_rounded, color: Colors.black, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _concert.currentConcert.announcement,
+                                style: const TextStyle(color: Colors.black, fontSize: 11.5, fontWeight: FontWeight.bold),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
 
                   // Stage Live Overlay Info
                   Positioned(

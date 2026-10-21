@@ -9,6 +9,8 @@ import '../services/download_service.dart';
 import '../widgets/account_switcher_modal.dart';
 import '../widgets/output_target_modal.dart';
 import '../widgets/app_alert.dart';
+import '../widgets/concert_ticket_pass_modal.dart';
+import '../widgets/sleep_timer_modal.dart';
 import 'settings_view.dart';
 import 'concert_view.dart';
 import 'stats_view.dart';
@@ -708,8 +710,8 @@ class _HomeViewState extends State<HomeView> {
                   ),
               const SizedBox(height: 14),
 
-              // Dual Ecosystem Live Status Banner (Spotify Web + YouTube Music + Pi Speaker)
-              _buildEcosystemLiveBar(settings.accentColor),
+              // Plain & Sleek Quick Actions: Concerts, My Tickets, Sleep Timer
+              _buildCleanQuickActionsBar(context),
               const SizedBox(height: 16),
 
               // Reference Image 2 Screen 1: Bold Display Heading
@@ -1001,72 +1003,169 @@ class _HomeViewState extends State<HomeView> {
 );
   }
 
-  Widget _buildEcosystemLiveBar(Color accent) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121216),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF1DB954),
-                  shape: BoxShape.circle,
+  Widget _buildCleanQuickActionsBar(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ConcertService.instance,
+      builder: (context, _) {
+        final concert = ConcertService.instance;
+        final passCount = concert.userPasses.length;
+        final isLive = concert.isStageLive;
+
+        return Row(
+          children: [
+            // Concert Arena
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ConcertView(
+                        audioService: widget.audioService ?? AudioPlayerService.instance,
+                      ),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141418),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isLive ? const Color(0xFFEF4444) : Colors.white12,
+                      width: isLive ? 1.2 : 0.8,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: isLive ? const Color(0xFFEF4444).withValues(alpha: 0.2) : Colors.white10,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.stadium_rounded,
+                          color: isLive ? const Color(0xFFEF4444) : const Color(0xFF1DB954),
+                          size: 15,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              isLive ? 'LIVE ARENA' : 'CONCERTS',
+                              style: TextStyle(
+                                color: isLive ? const Color(0xFFEF4444) : Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              isLive ? '${concert.liveAudienceCount} fans' : 'Virtual Stages',
+                              style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 9.5),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 6),
-              const Text(
-                'Spotify Live',
-                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          Container(width: 1, height: 12, color: Colors.white12),
-          Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFF5252),
-                  shape: BoxShape.circle,
+            ),
+            const SizedBox(width: 8),
+
+            // My Tickets Pass
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => ConcertTicketPassModal(
+                      audioService: widget.audioService ?? AudioPlayerService.instance,
+                    ),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141418),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white12, width: 0.8),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: const BoxDecoration(
+                          color: Colors.white10,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.confirmation_number_rounded, color: Color(0xFFFFB800), size: 15),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'MY TICKETS',
+                              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              passCount > 0 ? '$passCount passes active' : 'Digital Passes',
+                              style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 9.5),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 6),
-              const Text(
-                'YT 320k Lossless',
-                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          Container(width: 1, height: 12, color: Colors.white12),
-          Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF10B981),
-                  shape: BoxShape.circle,
+            ),
+            const SizedBox(width: 8),
+
+            // Sleep Timer
+            GestureDetector(
+              onTap: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => SleepTimerModal(
+                    audioService: widget.audioService ?? AudioPlayerService.instance,
+                  ),
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF141418),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white12, width: 0.8),
                 ),
+                child: const Icon(Icons.bedtime_rounded, color: Color(0xFF38BDF8), size: 18),
               ),
-              const SizedBox(width: 6),
-              const Text(
-                'Pi-Aamps Hi-Fi',
-                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-        ],
-      ),
+            ),
+          ],
+        );
+      },
     );
   }
 

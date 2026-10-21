@@ -16,8 +16,11 @@ import '../widgets/output_target_modal.dart';
 import '../services/party_service.dart';
 import '../services/ai_music_service.dart';
 import 'party_view.dart';
-import '../widgets/song_ai_studio_sheet.dart';
 import 'concert_view.dart';
+import '../widgets/sleep_timer_modal.dart';
+import '../widgets/queue_manager_sheet.dart';
+import '../widgets/concert_ticket_pass_modal.dart';
+import '../widgets/song_ai_studio_sheet.dart';
 
 class PlayerView extends StatefulWidget {
   final Track track;
@@ -288,6 +291,57 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
                 SettingsService.instance.enableSpotifyCanvas ? 'Spotify Canvas enabled' : 'Spotify Canvas disabled',
                 icon: Icons.motion_photos_on_rounded,
                 isFullScreen: true,
+              );
+            },
+          ),
+          ValueListenableBuilder<Duration?>(
+            valueListenable: widget.audioService.sleepTimerRemaining,
+            builder: (context, remaining, _) {
+              final isActive = remaining != null && remaining > Duration.zero;
+              return IconButton(
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      Icons.bedtime_rounded,
+                      color: isActive ? const Color(0xFF38BDF8) : Colors.white70,
+                    ),
+                    if (isActive)
+                      Positioned(
+                        right: -2,
+                        top: -2,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF38BDF8),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                tooltip: isActive ? 'Sleep Timer Active' : 'Set Sleep Timer',
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => SleepTimerModal(audioService: widget.audioService),
+                  );
+                },
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.queue_music_rounded, color: Colors.white70),
+            tooltip: 'Playing Queue',
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => QueueManagerSheet(audioService: widget.audioService),
               );
             },
           ),
@@ -1829,6 +1883,45 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
                   subtitle: Text('${track.artist} • ${track.album}', style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 12)),
                 ),
                 const Divider(color: Colors.white12),
+                ListTile(
+                  leading: const Icon(Icons.queue_music_rounded, color: Colors.white),
+                  title: const Text('Playing Queue', style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => QueueManagerSheet(audioService: widget.audioService),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.bedtime_rounded, color: Color(0xFF38BDF8)),
+                  title: const Text('Sleep Timer', style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => SleepTimerModal(audioService: widget.audioService),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.confirmation_number_rounded, color: Color(0xFFFFB800)),
+                  title: const Text('My Concert Passes', style: TextStyle(color: Colors.white)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => ConcertTicketPassModal(audioService: widget.audioService),
+                    );
+                  },
+                ),
                 ListTile(
                   leading: const Icon(Icons.download_rounded, color: Colors.white),
                   title: const Text('Download for Offline', style: TextStyle(color: Colors.white)),

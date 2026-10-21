@@ -340,17 +340,24 @@ raspberry-pi-music-player/
 |   |   |-- models/                               # Domain models (Track, Playlist, UserProfile)
 |   |   |-- repositories/                         # Data layer repositories
 |   |   |-- services/
+|   |   |   |-- firebase_service.dart             # Cloud Firestore real-time engine (concerts, tickets, telemetry)
+|   |   |   |-- concert_service.dart              # Pure Concert System & virtual arena telemetry
 |   |   |   |-- cloudflare_spotify_service.dart   # Edge gateway client (search, canvas, stream)
 |   |   |   |-- spotify_service.dart              # Spotify Web API & embed scraper
 |   |   |   |-- youtube_service.dart              # YouTube Explode stream extractor
-|   |   |   |-- audio_player_service.dart         # JustAudio, DSP, 8D/16D spatial audio
+|   |   |   |-- audio_player_service.dart         # JustAudio, DSP, 8D/16D, and dynamic queue manager
 |   |   |   |-- equalizer_service.dart            # 15-band parametric equalizer
 |   |   |   |-- lyrics_service.dart               # Edge prioritized synced LRC lyrics
 |   |   |   |-- party_service.dart                # Collaborative Jam room sync
 |   |   |   |-- pi_aamps_service.dart             # Raspberry Pi DAC casting client
 |   |   |   |-- settings_service.dart             # SharedPreferences settings persistence
 |   |   |   `-- update_service.dart               # In-app APK downloader & installer bridge
-|   |   `-- views/                                # HomeView, SearchView, LibraryView, PlayerView, SettingsView
+|   |   |-- widgets/                              # Reusable UI components & modals
+|   |   |   |-- concert_ticket_pass_modal.dart    # Digital boarding pass ticket with vector QR/barcode
+|   |   |   |-- singer_studio_modal.dart          # Singer live telemetry broadcast console
+|   |   |   |-- sleep_timer_modal.dart            # Sleep timer with countdown & fade-out
+|   |   |   `-- queue_manager_sheet.dart          # Musify/BoomingMusic inspired reorderable queue
+|   |   `-- views/                                # HomeView, SearchView, LibraryView, PlayerView, ConcertView, SettingsView
 |   `-- test/                                     # Architecture & unit tests
 `-- releases/                                     # Output release binaries
     |-- OpenAamps-release.apk                     # Current signed Android APK
@@ -449,3 +456,50 @@ flutter build ipa --no-codesign
 cd backend
 python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
+
+---
+
+## 10. Pure Concert Telemetry System & Virtual Arena Architecture
+
+### 10.1 The Hybrid Virtual & Physical Concert Paradigm
+Physical concerts present physical, geographical, and economic limitations for both artists and global listeners. OpenAAMPS introduces a decentralized **Pure Concert System** that bridges physical stadiums and virtual living-room arenas through real-time telemetry, synchronized lighting, live audio streams, and scannable digital passes:
+- **Cloud Firestore Synchronization**: Powered by high-speed Firestore document snapshots and collections:
+  - `concerts`: Metadata, artist identity, arena status, venue coordinates, virtual stream URL, seat tier pricing, and active setlist.
+  - `concert_telemetry`: Real-time stage ambiance (RGB hex, beam pulse rate), current track broadcast, live artist voice announcements, and crowd energy.
+  - `tickets`: Cryptographically verifiable user boarding passes with unique pass IDs, seat designations, tier levels, validation timestamps, and gate admittance status.
+  - `shoutouts`: Real-time fan chat feed synchronized to the arena jumbotron.
+  - `cheers`: Live crowd engagement meter aggregating fan taps into virtual decibel energy.
+
+### 10.2 Real-Time Singer Telemetry Live Studio
+Singers and creators host live concerts directly from their mobile device or workstation using the **Singer Live Studio Console** ([`mobile/lib/widgets/singer_studio_modal.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/widgets/singer_studio_modal.dart)):
+- **Master Broadcast Switch**: Instantly toggles the concert state from standby to live broadcast across the global cloud.
+- **Stage Lighting Ambiance Sync**: Six calibrated stage lighting profiles (Laser Neon `#22C55E`, Cyber Cyan `#06B6D4`, Crimson Flame `#EF4444`, Golden VIP `#EAB308`, Deep Violet `#A855F7`, Pure Strobe `#FFFFFF`) broadcast to all fan devices simultaneously to illuminate screen glow and lightsticks.
+- **Live Setlist Broadcaster**: One-tap track broadcasting initiates simultaneous playback on both artist and attendee devices.
+- **Microphone Stage Announcements**: Pushes urgent notifications and stage text to the arena top banner.
+- **Telemetry Health Dashboard**: Real-time display of active attendees, tickets sold, gross box-office revenue, and live audience cheer energy.
+
+### 10.3 Digital Boarding Pass Ticket Management
+Digital ticketing in OpenAAMPS replicates premium airline boarding passes with high-fidelity visual aesthetics ([`mobile/lib/widgets/concert_ticket_pass_modal.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/widgets/concert_ticket_pass_modal.dart)):
+- **Tear-Away Perforation**: Custom canvas clip paths and dashed line divider simulating physical ticket perforations and security stubs.
+- **Zero-Dependency Vector QR Matrix**: Pure mathematical 21x21 QR finder pattern and alignment matrix painter operating offline with zero external package overhead.
+- **Dynamic Code-128 Barcode**: High-contrast vector barcode painter encoding the pass ID for optical laser venue scanners.
+- **Gate Check-In Admittance**: One-tap ticket validation updating the ticket status in Firestore to prevent ticket duplication or double-entry.
+- **Multi-Pass Wallet Switcher**: Horizontally swipeable pass selector allowing attendees with multiple tier reservations (VIP, Front Row, General Admission) to manage their passes seamlessly.
+
+### 10.4 Musify & BoomingMusic Feature Integration
+Synthesizing community-requested features from top open-source music players (Musify and BoomingMusic):
+- **Reorderable Playing Queue Manager** ([`mobile/lib/widgets/queue_manager_sheet.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/widgets/queue_manager_sheet.dart)):
+  - Drag-and-drop reordering with persistent index realignment.
+  - Swipe-to-dismiss track removal with red trash indicator.
+  - Pinned "Now Playing" live banner showing current track progress and queue count.
+  - Direct actions: Play Next, Remove from Queue, and Clear Upcoming Queue.
+- **Smart Sleep Timer Engine** ([`mobile/lib/widgets/sleep_timer_modal.dart`](file:///d:/Code/Projects/raspberry-pi-music-player/mobile/lib/widgets/sleep_timer_modal.dart)):
+  - Quick presets: 15m, 30m, 45m, 60m, and End of Song.
+  - Custom duration slider (1 to 120 minutes) with real-time countdown badge in the player top bar.
+  - Gradual logarithmic volume fade-out over the final 30 seconds to prevent abrupt silence.
+
+### 10.5 AMOLED Dark Aesthetics & Clean Home Screen Policy
+To uphold audiophile presentation and user clarity:
+- **Zero Promotional Banners**: Removed all extraneous ecosystem banners ("Spotify Live", "YT 320k Lossless", "Pi-Aamps Hi-Fi") from the home feed.
+- **Streamlined Quick Actions**: Compact, high-contrast action chips providing direct one-tap routing to the Live Concert Arena, My Tickets Wallet, and Sleep Timer.
+- **Pure AMOLED Obsidian Theme**: Deep `#0A0A0C` background with subtle `#16161C` surface cards and refined typography for maximum OLED battery efficiency and visual focus.
