@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_aamps/main.dart';
-import 'package:open_aamps/repositories/auth_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _transparentImage = <int>[
@@ -14,10 +13,6 @@ final _transparentImage = <int>[
   0x60, 0x82,
 ];
 
-class _TestHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) => _FakeHttpClient();
-}
 
 class _FakeHttpClient extends Fake implements HttpClient {
   @override

@@ -1,17 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 
+int computeElapsed(bool isPlaying, int currentClientTimeMs, int serverTimestampMs) =>
+    isPlaying ? (currentClientTimeMs - serverTimestampMs) : 0;
+
 void main() {
   group('Music Party Timestamp Sync Calculations', () {
     test('Calculates target playback position accurately given epoch timestamp', () {
       // Host reported position 45,000ms at server_timestamp_ms 1,000,000
       const hostPositionMs = 45000;
       const serverTimestampMs = 1000000;
-      const isPlaying = true;
 
       // Local time has advanced by 1,250ms since the server broadcast
       const currentClientTimeMs = 1001250;
 
-      final elapsedMs = isPlaying ? (currentClientTimeMs - serverTimestampMs) : 0;
+      final elapsedMs = computeElapsed(true, currentClientTimeMs, serverTimestampMs);
       final targetPositionMs = hostPositionMs + elapsedMs;
 
       expect(targetPositionMs, equals(46250));
@@ -59,10 +61,9 @@ void main() {
     test('Paused state ignores elapsed time so all devices pause at exact spot', () {
       const hostPositionMs = 30000;
       const serverTimestampMs = 1000000;
-      const isPlaying = false; // PAUSED
 
       const currentClientTimeMs = 1005000; // 5 seconds later
-      final elapsedMs = isPlaying ? (currentClientTimeMs - serverTimestampMs) : 0;
+      final elapsedMs = computeElapsed(false, currentClientTimeMs, serverTimestampMs);
       final targetPositionMs = hostPositionMs + elapsedMs;
 
       expect(targetPositionMs, equals(30000));

@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' hide Playlist;
 import '../models/track.dart';
 import '../models/playlist.dart';
+import 'cloudflare_spotify_service.dart';
+import 'pi_aamps_service.dart';
 
 class StreamData {
   final String url;
@@ -23,8 +25,12 @@ class YoutubeService {
   final YoutubeExplode _yt = YoutubeExplode();
 
   Future<List<Track>> searchTracks(String query) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) return [];
+
+    // 1. Primary: YouTube Explode Search
     try {
-      final searchResults = await _yt.search.search(query);
+      final searchResults = await _yt.search.search(cleanQuery);
       final tracks = <Track>[];
 
       for (var video in searchResults.take(15)) {
@@ -49,9 +55,11 @@ class YoutubeService {
       debugPrint('searchTracks primary error: $e');
     }
 
+    // 2. Secondary Fallback: Pi-AAMPS Backend (Dynamic IP)
     try {
-      final backendUrl = Uri.parse('http://192.168.18.159:8000/api/search?q=${Uri.encodeComponent(query)}&limit=15');
-      final resp = await http.get(backendUrl).timeout(const Duration(seconds: 4));
+      final piBase = PiAampsService.instance.baseUrl;
+      final backendUrl = Uri.parse('$piBase/api/search?q=${Uri.encodeComponent(cleanQuery)}&limit=15');
+      final resp = await http.get(backendUrl).timeout(const Duration(seconds: 3));
       if (resp.statusCode == 200) {
         final List<dynamic> data = jsonDecode(resp.body);
         final tracks = data.map((item) => Track(
@@ -67,6 +75,17 @@ class YoutubeService {
       }
     } catch (e) {
       debugPrint('searchTracks backend fallback error: $e');
+    }
+
+    // 3. Tertiary Fallback: Spotify Catalog Search via Edge Gateway
+    try {
+      final spotifyResults = await CloudflareSpotifyService.instance.search(cleanQuery, limit: 15);
+      final spotifyTracks = spotifyResults['tracks'] as List<Track>?;
+      if (spotifyTracks != null && spotifyTracks.isNotEmpty) {
+        return spotifyTracks;
+      }
+    } catch (e) {
+      debugPrint('searchTracks spotify fallback error: $e');
     }
 
     return [];
