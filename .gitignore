@@ -39,10 +39,6 @@ tmp/
 cert.pem
 key.pem
 
-# Internal Development Docs
-UI-UX-DESIGN.md
-DEPLOY.md
-
 # IDE & OS
 .vscode/
 .idea/

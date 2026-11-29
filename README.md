@@ -180,21 +180,27 @@ sudo bash build_deb.sh
 
 ```
 pi-aamps-and-openaamps/
-├── backend/                  # FastAPI backend, MPV controller, yt-dlp engine
-├── database/                 # SQLite schema, playlist, and track models
-├── docs/                     # Public showcase website & architectural documentation
-│   ├── assets/               # Production screenshots & branding
+├── backend/                  # FastAPI backend, MPV controller, yt-dlp & party sync
+├── cloudflare/               # Cloudflare Edge Worker for Spotify API & KV caching
+├── database/                 # SQLite storage, schema definitions, and persistent state
+├── debian/                   # Debian package specifications & systemd service control
+├── docs/                     # Public documentation, GitHub Pages & college proposals
+│   ├── assets/               # Production screenshots, branding, & SVG wireframes
+│   ├── college-documents/    # University academic proposals & Agile backlog sheets
 │   └── index.html            # GitHub Pages public landing page
-├── frontend/                 # Pi local web interface & download showcase
+├── frontend/                 # Pi local web interface, download portal & PWA
 │   ├── assets/               # Web player icons & screenshots
 │   ├── download.html         # Local APK download & release notes page
 │   └── index.html            # Spotify-style web player
-├── mobile/                   # OpenAamps Flutter Android application
+├── mobile/                   # OpenAamps Flutter Android & iOS mobile client
 │   ├── android/              # Native Android gradle configuration & drawables
-│   └── lib/                  # Dart UI views, services, models, & proxy
-├── releases/                 # Production compiled APK binaries
-│   └── OpenAamps-v1.2.7.apk  # Verified 69.6 MB standalone release APK
+│   ├── ios/                  # Native iOS Xcode workspace & Runner targets
+│   └── lib/                  # BLoC architecture, services, repositories & UI
+├── releases/                 # Production compiled binaries & AltStore source
+├── scripts/                  # Build, packaging, deployment, and export automation
+├── tests/                    # Automated pytest integration & contract test suite
 ├── install.sh                # Single-line automated Raspberry Pi installer
+├── pytest.ini                # Pytest configuration and test path isolation
 └── run.py                    # Local development launcher
 ```
 

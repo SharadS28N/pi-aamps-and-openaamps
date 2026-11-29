@@ -842,7 +842,11 @@ def generate_svg():
     return "\n".join(svg)
 
 if __name__ == "__main__":
+    import os
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    out_path = os.path.join(base_dir, "docs", "assets", "open_aamps_figma_screens.svg")
     content = generate_svg()
-    with open("open_aamps_figma_screens.svg", "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
         f.write(content)
-    print(f"Generated open_aamps_figma_screens.svg ({len(content)} bytes)")
+    print(f"Generated {out_path} ({len(content)} bytes)")
