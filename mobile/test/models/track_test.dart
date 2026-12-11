@@ -81,5 +81,58 @@ void main() {
       expect(updated.id, original.id);
       expect(updated.artworkUrl, original.artworkUrl);
     });
+
+    test('uses fallback values when JSON fields are missing', () {
+      final track = Track.fromJson({});
+
+      expect(track.title, 'Unknown Track');
+      expect(track.artist, 'Unknown Artist');
+      expect(track.album, 'YouTube Stream');
+      expect(track.artworkUrl, '');
+      expect(track.streamUrl, '');
+      expect(track.duration, Duration.zero);
+      expect(track.codec, 'OPUS');
+      expect(track.isDownloaded, false);
+      expect(track.isLocal, false);
+    });
+
+    test('supports alternative JSON field names', () {
+      final track = Track.fromJson({
+        'youtube_id': 'youtube_123',
+        'name': 'Alternative Song',
+        'uploader': 'Alternative Artist',
+        'thumbnail': 'thumbnail.jpg',
+        'url': 'stream.mp3',
+        'duration_seconds': 200,
+      });
+
+      expect(track.id, 'youtube_123');
+      expect(track.title, 'Alternative Song');
+      expect(track.artist, 'Alternative Artist');
+      expect(track.artworkUrl, 'thumbnail.jpg');
+      expect(track.streamUrl, 'stream.mp3');
+      expect(track.duration, const Duration(seconds: 200));
+    });
+
+    test('converts integer and decimal JSON values to doubles', () {
+      final track = Track.fromJson({
+        'id': 'numeric_1',
+        'title': 'Numeric Song',
+        'artist': 'Test Artist',
+        'artwork_url': '',
+        'stream_url': '',
+        'energy': 1,
+        'valence': 0.75,
+        'loudness_gain': 2,
+        'ai_score': 0.85,
+      });
+
+      expect(track.energy, 1.0);
+      expect(track.valence, 0.75);
+      expect(track.loudnessGain, 2.0);
+      expect(track.aiRecommendationScore, 0.85);
+    });
+
   });
 }
+
