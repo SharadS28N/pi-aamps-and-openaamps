@@ -133,6 +133,38 @@ void main() {
       expect(track.aiRecommendationScore, 0.85);
     });
 
+    test('copyWith clears nullable fields when clear flags are enabled', () {
+      final original = Track(
+        id: 'track_5',
+        title: 'Nullable Song',
+        artist: 'Test Artist',
+        artworkUrl: '',
+        streamUrl: '',
+        localPath: '/music/song.mp3',
+        spotifyUri: 'spotify:track:123',
+        syncedLyrics: ['First line'],
+        romajiLyrics: ['Romaji line'],
+        translatedLyrics: ['Translated line'],
+        canvasUrl: 'https://example.com/canvas.mp4',
+      );
+
+      final updated = original.copyWith(
+        clearLocalPath: true,
+        clearSpotifyUri: true,
+        clearSyncedLyrics: true,
+        clearRomajiLyrics: true,
+        clearTranslatedLyrics: true,
+        clearCanvasUrl: true,
+      );
+
+      expect(updated.localPath, isNull);
+      expect(updated.spotifyUri, isNull);
+      expect(updated.syncedLyrics, isNull);
+      expect(updated.romajiLyrics, isNull);
+      expect(updated.translatedLyrics, isNull);
+      expect(updated.canvasUrl, isNull);
+    });
+
   });
 }
 

@@ -218,6 +218,12 @@ class Track {
     double? aiRecommendationScore,
     String? aiExplanation,
     String? canvasUrl,
+    bool clearLocalPath = false,
+    bool clearSpotifyUri = false,
+    bool clearSyncedLyrics = false,
+    bool clearRomajiLyrics = false,
+    bool clearTranslatedLyrics = false,
+    bool clearCanvasUrl = false,
   }) {
     return Track(
       id: id ?? this.id,
@@ -227,14 +233,14 @@ class Track {
       duration: duration ?? this.duration,
       artworkUrl: artworkUrl ?? this.artworkUrl,
       streamUrl: streamUrl ?? this.streamUrl,
-      localPath: localPath ?? this.localPath,
+      localPath: clearLocalPath ? null : (localPath ?? this.localPath),
       isDownloaded: isDownloaded ?? this.isDownloaded,
       isLocal: isLocal ?? this.isLocal,
       codec: codec ?? this.codec,
-      spotifyUri: spotifyUri ?? this.spotifyUri,
-      syncedLyrics: syncedLyrics ?? this.syncedLyrics,
-      romajiLyrics: romajiLyrics ?? this.romajiLyrics,
-      translatedLyrics: translatedLyrics ?? this.translatedLyrics,
+      spotifyUri: clearSpotifyUri ? null : (spotifyUri ?? this.spotifyUri),
+      syncedLyrics: clearSyncedLyrics ? null : (syncedLyrics ?? this.syncedLyrics),
+      romajiLyrics: clearRomajiLyrics ? null : (romajiLyrics ?? this.romajiLyrics),
+      translatedLyrics: clearTranslatedLyrics ? null : (translatedLyrics ?? this.translatedLyrics),
       loudnessGain: loudnessGain ?? this.loudnessGain,
       energy: energy ?? this.energy,
       valence: valence ?? this.valence,
@@ -245,7 +251,7 @@ class Track {
       mood: mood ?? this.mood,
       aiRecommendationScore: aiRecommendationScore ?? this.aiRecommendationScore,
       aiExplanation: aiExplanation ?? this.aiExplanation,
-      canvasUrl: canvasUrl ?? this.canvasUrl,
+      canvasUrl: clearCanvasUrl ? null : (canvasUrl ?? this.canvasUrl),
     );
   }
 }
