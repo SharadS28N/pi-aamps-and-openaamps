@@ -170,5 +170,55 @@ void main() {
       expect(restored.likesCount, original.likesCount);
     });
   });
+  test('fromJson handles invalid field types safely', () {
+    final playlist = Playlist.fromJson({
+      'id': 123,
+      'title': 456,
+      'description': false,
+      'cover_url': null,
+      'is_ai_generated': 'yes',
+      'ai_prompt': 123,
+      'mood': false,
+      'owner_uid': 123,
+      'is_collaborative': 'true',
+      'likes_count': 'invalid',
+      'tracks': 'invalid',
+    });
+
+    expect(playlist.title, 'Untitled Playlist');
+    expect(playlist.description, '');
+    expect(playlist.coverUrl, '');
+    expect(playlist.isAiGenerated, false);
+    expect(playlist.aiPrompt, '');
+    expect(playlist.mood, 'General');
+    expect(playlist.ownerUid, 'current_user');
+    expect(playlist.isCollaborative, false);
+    expect(playlist.likesCount, 0);
+    expect(playlist.tracks, isEmpty);
+  });
+
+  test('fromJson parses likesCount from a numeric string', () {
+    final playlist = Playlist.fromJson({
+      'id': '1',
+      'title': 'Test',
+      'likes_count': '25',
+    });
+
+    expect(playlist.likesCount, 25);
+  });
+
+  test('fromJson skips invalid track entries', () {
+    final playlist = Playlist.fromJson({
+      'id': '1',
+      'title': 'Test',
+      'tracks': [
+        'invalid track',
+        123,
+        {'id': 'track-1', 'title': 'Valid Track'},
+      ],
+    });
+
+    expect(playlist.tracks.length, 1);
+  });
 }
 

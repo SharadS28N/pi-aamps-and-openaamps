@@ -35,27 +35,55 @@ class Playlist {
     return tracks.fold(Duration.zero, (prev, track) => prev + track.duration);
   }
 
+
   factory Playlist.fromJson(Map<String, dynamic> json) {
     return Playlist(
-      id: json['id'] ?? DateTime.now().millisecondsSinceEpoch.toString(),
-      title: json['title'] ?? 'Untitled Playlist',
-      description: json['description'] ?? '',
-      coverUrl: json['cover_url'] ?? '',
-      tracks: (json['tracks'] as List?)
-              ?.map((t) => Track.fromJson(Map<String, dynamic>.from(t)))
-              .toList() ??
-          [],
-      isAiGenerated: json['is_ai_generated'] ?? false,
-      aiPrompt: json['ai_prompt'] ?? '',
-      mood: json['mood'] ?? 'General',
-      createdAt: json['created_at'] != null
+      id: json['id'] is String
+          ? json['id']
+          : DateTime.now().millisecondsSinceEpoch.toString(),
+
+      title: json['title'] is String
+          ? json['title']
+          : 'Untitled Playlist',
+
+      description: json['description'] is String
+          ? json['description']
+          : '',
+
+      coverUrl: json['cover_url'] is String
+          ? json['cover_url']
+          : '',
+
+      tracks: _parseTracks(json['tracks']),
+
+      isAiGenerated: json['is_ai_generated'] is bool
+          ? json['is_ai_generated']
+          : false,
+
+      aiPrompt: json['ai_prompt'] is String
+          ? json['ai_prompt']
+          : '',
+
+      mood: json['mood'] is String
+          ? json['mood']
+          : 'General',
+
+      createdAt: json['created_at'] is String
           ? DateTime.tryParse(json['created_at']) ?? DateTime.now()
           : DateTime.now(),
-      ownerUid: json['owner_uid'] ?? 'current_user',
-      isCollaborative: json['is_collaborative'] ?? false,
-      likesCount: json['likes_count'] ?? 0,
+
+      ownerUid: json['owner_uid'] is String
+          ? json['owner_uid']
+          : 'current_user',
+
+      isCollaborative: json['is_collaborative'] is bool
+          ? json['is_collaborative']
+          : false,
+
+      likesCount: _parseLikesCount(json['likes_count']),
     );
   }
+
 
   Map<String, dynamic> toJson() {
     return {
@@ -103,4 +131,32 @@ class Playlist {
       likesCount: likesCount ?? this.likesCount,
     );
   }
+}
+
+int _parseLikesCount(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? 0;
+  return 0;
+}
+
+List<Track> _parseTracks(dynamic value) {
+  if (value is! List) return [];
+
+  final List<Track> parsedTracks = [];
+
+  for (final item in value) {
+    if (item is Map) {
+      try {
+        final track = Track.fromJson(
+          Map<String, dynamic>.from(item),
+        );
+        parsedTracks.add(track);
+      } catch (_) {
+        // Skip invalid track entries.
+      }
+    }
+  }
+
+  return parsedTracks;
 }
