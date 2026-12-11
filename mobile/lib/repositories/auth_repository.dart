@@ -42,7 +42,8 @@ class AppAuthRepository implements AuthRepository {
   }
 
   // Application pepper secret for client-side session authentication verification
-  static const String _sessionPepper = 'OpenAamps_Acoustic_Security_Salt_Pepper_2026!#@%';
+  static const String _sessionPepper =
+      'OpenAamps_Acoustic_Security_Salt_Pepper_2026!#@%';
   static const String _sessionStorageKey = 'openaamps_authenticated_session_v3';
 
   FirebaseAuth? get _auth {
@@ -55,11 +56,9 @@ class AppAuthRepository implements AuthRepository {
 
   // Safe standard scopes: standard email and basic profile prevent Google unverified app / unsafe OAuth warning screens
   final GoogleSignIn _googleSignIn = GoogleSignIn(
-    serverClientId: '777154173201-e6d9jpage9t5hqeq6udtp7qf0h5m56dm.apps.googleusercontent.com',
-    scopes: [
-      'email',
-      'https://www.googleapis.com/auth/userinfo.profile',
-    ],
+    serverClientId:
+        '777154173201-e6d9jpage9t5hqeq6udtp7qf0h5m56dm.apps.googleusercontent.com',
+    scopes: ['email', 'https://www.googleapis.com/auth/userinfo.profile'],
   );
 
   String? _googleAccessToken;
@@ -68,7 +67,8 @@ class AppAuthRepository implements AuthRepository {
   Future<String?> getValidGoogleAccessToken() async {
     if (_googleAccessToken != null) return _googleAccessToken;
     try {
-      final account = _googleSignIn.currentUser ?? await _googleSignIn.signInSilently();
+      final account =
+          _googleSignIn.currentUser ?? await _googleSignIn.signInSilently();
       if (account != null) {
         final auth = await account.authentication;
         _googleAccessToken = auth.accessToken;
@@ -100,7 +100,7 @@ class AppAuthRepository implements AuthRepository {
 
   /// Generate a cryptographic HMAC-SHA256 signature combining user salt and app pepper.
   String _generateSaltedPepperToken(String uid, String email) {
-    final salt = '$uid:${DateTime.now().year}:openaamps_salt';
+    final salt = '$uid:openaamps_salt';
     final key = utf8.encode(_sessionPepper);
     final bytes = utf8.encode('$salt:$email');
     final hmac = Hmac(sha256, key);
@@ -128,17 +128,44 @@ class AppAuthRepository implements AuthRepository {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_sessionStorageKey);
-      if (raw != null && raw.isNotEmpty) {
-        final map = jsonDecode(raw) as Map<String, dynamic>;
-        final profileJson = Map<String, dynamic>.from(map['profile'] ?? {});
-        if (profileJson.isNotEmpty) {
-          return UserProfile.fromJson(profileJson);
-        }
+
+      if (raw == null || raw.isEmpty) {
+        return null;
       }
+
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final profileData = map['profile'];
+      final storedToken = map['token'];
+
+      if (profileData is! Map ||
+          storedToken is! String ||
+          storedToken.isEmpty) {
+        await _clearPersistedSession();
+        return null;
+      }
+
+      final profileJson = Map<String, dynamic>.from(profileData);
+      final profile = UserProfile.fromJson(profileJson);
+
+      final expectedToken = _generateSaltedPepperToken(
+        profile.uid,
+        profile.email,
+      );
+
+      final isValid = storedToken == expectedToken;
+
+      if (!isValid) {
+        debugPrint('[Auth] Cached session integrity check failed.');
+        await _clearPersistedSession();
+        return null;
+      }
+
+      return profile;
     } catch (e) {
       debugPrint('[Auth] Error restoring session: $e');
+      await _clearPersistedSession();
+      return null;
     }
-    return null;
   }
 
   /// Wipe cached session on explicit logout.
@@ -301,7 +328,8 @@ class AppAuthRepository implements AuthRepository {
         initialEnergy += 0.20;
         initialAcoustic -= 0.15;
       }
-      if (preferredGenres.contains('Classical') || preferredGenres.contains('Lo-Fi')) {
+      if (preferredGenres.contains('Classical') ||
+          preferredGenres.contains('Lo-Fi')) {
         initialEnergy -= 0.25;
         initialAcoustic += 0.35;
       }
@@ -310,7 +338,8 @@ class AppAuthRepository implements AuthRepository {
         uid: credential.user!.uid,
         email: cleanEmail,
         displayName: displayName.trim(),
-        photoUrl: credential.user!.photoURL ??
+        photoUrl:
+            credential.user!.photoURL ??
             'https://ui-avatars.com/api/?name=${Uri.encodeComponent(displayName.trim().isEmpty ? 'Music Listener' : displayName.trim())}&background=1DB954&color=fff&bold=true',
         preferredGenres: preferredGenres.isNotEmpty
             ? preferredGenres
@@ -367,12 +396,16 @@ class AppAuthRepository implements AuthRepository {
         final userCredential = await auth.signInWithCredential(credential);
         profile = await _fetchOrCreateProfile(userCredential.user!);
       } catch (fbError) {
-        debugPrint('[Google Auth] Firebase credential exchange safely bypassed ($fbError), using verified Google account session');
+        debugPrint(
+          '[Google Auth] Firebase credential exchange safely bypassed ($fbError), using verified Google account session',
+        );
         profile = UserProfile(
           uid: 'google_${googleUser.id}',
           email: googleUser.email,
-          displayName: googleUser.displayName ?? googleUser.email.split('@').first,
-          photoUrl: googleUser.photoUrl ??
+          displayName:
+              googleUser.displayName ?? googleUser.email.split('@').first,
+          photoUrl:
+              googleUser.photoUrl ??
               'https://ui-avatars.com/api/?name=${Uri.encodeComponent(googleUser.displayName ?? 'Google User')}&background=4285F4&color=fff&bold=true',
           preferredGenres: const ['Pop', 'Rock', 'Electronic'],
           topArtists: const [],
@@ -448,9 +481,12 @@ class AppAuthRepository implements AuthRepository {
   @override
   Future<void> linkYouTubeMusicAccount({String? accountName}) async {
     if (_currentUser == null) return;
-    final updatedServices = Map<String, dynamic>.from(_currentUser!.linkedServices);
+    final updatedServices = Map<String, dynamic>.from(
+      _currentUser!.linkedServices,
+    );
     updatedServices['youtube_music'] = true;
-    updatedServices['youtube_music_account'] = accountName ?? _currentUser!.email;
+    updatedServices['youtube_music_account'] =
+        accountName ?? _currentUser!.email;
     _currentUser = _currentUser!.copyWith(linkedServices: updatedServices);
     _authStateController.add(_currentUser);
     await _saveProfileToFirestore(_currentUser!);
@@ -460,7 +496,9 @@ class AppAuthRepository implements AuthRepository {
   @override
   Future<void> linkSpotifyAccount({String? spotifyUsername}) async {
     if (_currentUser == null) return;
-    final updatedServices = Map<String, dynamic>.from(_currentUser!.linkedServices);
+    final updatedServices = Map<String, dynamic>.from(
+      _currentUser!.linkedServices,
+    );
     updatedServices['spotify'] = true;
     updatedServices['spotify_account'] = spotifyUsername ?? 'Spotify User';
     _currentUser = _currentUser!.copyWith(linkedServices: updatedServices);
@@ -535,11 +573,13 @@ class AppAuthRepository implements AuthRepository {
     final profile = UserProfile(
       uid: firebaseUser.uid,
       email: firebaseUser.email ?? '',
-      displayName: overrideDisplayName ??
+      displayName:
+          overrideDisplayName ??
           firebaseUser.displayName ??
           firebaseUser.email?.split('@').first ??
           'Music Listener',
-      photoUrl: firebaseUser.photoURL ??
+      photoUrl:
+          firebaseUser.photoURL ??
           'https://ui-avatars.com/api/?name=${Uri.encodeComponent(overrideDisplayName ?? firebaseUser.displayName ?? 'Music Listener')}&background=1DB954&color=fff&bold=true',
       preferredGenres: const ['Rock', 'Pop', 'Lo-Fi'],
       topArtists: const ['Coldplay', 'Queen'],
