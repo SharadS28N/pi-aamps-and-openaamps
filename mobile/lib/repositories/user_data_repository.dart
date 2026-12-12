@@ -142,7 +142,8 @@ class UserDataRepository extends ChangeNotifier {
       Playlist(
         id: 'playlist_ai_curated_1',
         title: 'Cyberpunk Focus & Flow',
-        description: 'AI-generated high-focus electronic soundscapes for programming and deep work.',
+        description:
+            'AI-generated high-focus electronic soundscapes for programming and deep work.',
         coverUrl: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
         isAiGenerated: true,
         aiPrompt: 'High focus electronic soundscapes for programming',
@@ -183,7 +184,8 @@ class UserDataRepository extends ChangeNotifier {
       Playlist(
         id: 'playlist_ai_curated_2',
         title: 'Morning Acoustic Warmth',
-        description: 'AI-curated soothing guitars and optimistic vocals for starting your day.',
+        description:
+            'AI-curated soothing guitars and optimistic vocals for starting your day.',
         coverUrl: 'https://i.ytimg.com/vi/bCuhuePlP8o/hqdefault.jpg',
         isAiGenerated: true,
         aiPrompt: 'Soothing morning acoustic guitars with uplifting warmth',
@@ -231,24 +233,52 @@ class UserDataRepository extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final list = _favorites.map((t) => jsonEncode(t.toJson())).toList();
+
       await prefs.setStringList(_prefFavoritesKey, list);
-      // Cloud backup via Firebase
-      FirebaseService.instance.syncFavoritesToFirestore(_favorites.map((t) => t.toJson()).toList());
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[UserDataRepository] Error saving favorites locally: $e');
+      return;
+    }
+
+    try {
+      final synced = await FirebaseService.instance.syncFavoritesToFirestore(
+        _favorites.map((t) => t.toJson()).toList(),
+      );
+
+      if (!synced) {
+        debugPrint('[UserDataRepository] Favorites cloud sync failed.');
+      }
+    } catch (e) {
+      debugPrint('[UserDataRepository] Favorites cloud sync error: $e');
+    }
   }
 
   // --- Playlist Operations ---
   Future<void> savePlaylist(Playlist playlist) async {
     final idx = _playlists.indexWhere((p) => p.id == playlist.id);
+
     if (idx != -1) {
       _playlists[idx] = playlist;
     } else {
       _playlists.insert(0, playlist);
     }
+
     notifyListeners();
     await _savePlaylists();
-    // Cloud backup via Firebase
-    FirebaseService.instance.syncPlaylistToFirestore(playlist.toJson());
+
+    try {
+      final synced = await FirebaseService.instance.syncPlaylistToFirestore(
+        playlist.toJson(),
+      );
+
+      if (!synced) {
+        debugPrint(
+          '[UserDataRepository] Playlist cloud sync failed: ${playlist.id}',
+        );
+      }
+    } catch (e) {
+      debugPrint('[UserDataRepository] Playlist cloud sync error: $e');
+    }
   }
 
   Future<void> deletePlaylist(String playlistId) async {
@@ -259,15 +289,38 @@ class UserDataRepository extends ChangeNotifier {
 
   Future<void> addTrackToPlaylist(String playlistId, Track track) async {
     final idx = _playlists.indexWhere((p) => p.id == playlistId);
-    if (idx != -1) {
-      final p = _playlists[idx];
-      if (!p.tracks.any((t) => t.id == track.id)) {
-        final updatedTracks = List<Track>.from(p.tracks)..add(track);
-        _playlists[idx] = p.copyWith(tracks: updatedTracks);
-        notifyListeners();
-        await _savePlaylists();
-        FirebaseService.instance.syncPlaylistToFirestore(_playlists[idx].toJson());
+
+    if (idx == -1) {
+      debugPrint('[UserDataRepository] Playlist not found: $playlistId');
+      return;
+    }
+
+    final playlist = _playlists[idx];
+
+    if (playlist.tracks.any((t) => t.id == track.id)) {
+      return;
+    }
+
+    final updatedTracks = List<Track>.from(playlist.tracks)..add(track);
+    final updatedPlaylist = playlist.copyWith(tracks: updatedTracks);
+
+    _playlists[idx] = updatedPlaylist;
+    notifyListeners();
+
+    await _savePlaylists();
+
+    try {
+      final synced = await FirebaseService.instance.syncPlaylistToFirestore(
+        updatedPlaylist.toJson(),
+      );
+
+      if (!synced) {
+        debugPrint(
+          '[UserDataRepository] Playlist track cloud sync failed: $playlistId',
+        );
       }
+    } catch (e) {
+      debugPrint('[UserDataRepository] Playlist track cloud sync error: $e');
     }
   }
 
@@ -307,7 +360,10 @@ class UserDataRepository extends ChangeNotifier {
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefTasteVectorKey, jsonEncode(newVector.toJson()));
+      await prefs.setString(
+        _prefTasteVectorKey,
+        jsonEncode(newVector.toJson()),
+      );
     } catch (_) {}
   }
 
