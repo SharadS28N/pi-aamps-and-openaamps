@@ -12,7 +12,8 @@ class DownloadService extends ChangeNotifier {
   final Map<String, double> _downloadProgress = {};
   final List<Track> _downloadedTracks = [];
 
-  Map<String, double> get downloadProgress => Map.unmodifiable(_downloadProgress);
+  Map<String, double> get downloadProgress =>
+      Map.unmodifiable(_downloadProgress);
   List<Track> get downloadedTracks => List.unmodifiable(_downloadedTracks);
 
   DownloadService() {
@@ -52,7 +53,9 @@ class DownloadService extends ChangeNotifier {
   Future<void> _saveDownloads() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final jsonList = _downloadedTracks.map((t) => jsonEncode(t.toJson())).toList();
+      final jsonList = _downloadedTracks
+          .map((t) => jsonEncode(t.toJson()))
+          .toList();
       await prefs.setStringList('saved_downloaded_tracks', jsonList);
     } catch (e) {
       debugPrint('Error saving downloads to preferences: $e');
@@ -67,9 +70,15 @@ class DownloadService extends ChangeNotifier {
     notifyListeners();
 
     final client = HttpClient();
+    File? targetFile;
+    IOSink? fileSink;
+
     try {
       String? streamUrl = track.streamUrl;
-      if (streamUrl.isEmpty || streamUrl.startsWith('/storage') || streamUrl.startsWith('http://127.0.0.1')) {
+
+      if (streamUrl.isEmpty ||
+          streamUrl.startsWith('/storage') ||
+          streamUrl.startsWith('http://127.0.0.1')) {
         streamUrl = await ytService.getAudioStreamUrl(
           track.id,
           queryFallback: '${track.title} ${track.artist}',
@@ -82,81 +91,91 @@ class DownloadService extends ChangeNotifier {
 
       final docDir = await getApplicationDocumentsDirectory();
       final musicDir = Directory('${docDir.path}/offline_music');
-      if (!musicDir.existsSync()) {
-        musicDir.createSync(recursive: true);
+
+      if (!await musicDir.exists()) {
+        await musicDir.create(recursive: true);
       }
 
-      final sanitizedTitle = track.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final targetFile = File('${musicDir.path}/${track.id}_$sanitizedTitle.m4a');
-      if (targetFile.existsSync()) {
-        targetFile.deleteSync();
+      final sanitizedTitle = track.title.replaceAll(
+        RegExp(r'[\\/:*?"<>|]'),
+        '_',
+      );
+
+      targetFile = File('${musicDir.path}/${track.id}_$sanitizedTitle.m4a');
+
+      if (await targetFile.exists()) {
+        await targetFile.delete();
       }
 
-      // Probe total length via range 0-1
-      int totalBytes = 4 * 1024 * 1024;
-      try {
-        final probeReq = await client.getUrl(Uri.parse(streamUrl));
-        probeReq.headers.set('Range', 'bytes=0-1');
-        final probeRes = await probeReq.close();
-        final contentRange = probeRes.headers.value(HttpHeaders.contentRangeHeader);
-        if (contentRange != null) {
-          final match = RegExp(r'/(\d+)').firstMatch(contentRange);
-          if (match != null) {
-            final parsed = int.tryParse(match.group(1) ?? '');
-            if (parsed != null && parsed > 0) {
-              totalBytes = parsed;
-            }
-          }
+      final request = await client.getUrl(Uri.parse(streamUrl));
+      final response = await request.close();
+
+      if (response.statusCode != HttpStatus.ok) {
+        await response.drain();
+        throw HttpException(
+          'Download failed with HTTP status ${response.statusCode}',
+        );
+      }
+
+      final totalBytes = response.contentLength;
+      var downloadedBytes = 0;
+
+      fileSink = targetFile.openWrite();
+
+      await for (final chunk in response) {
+        fileSink.add(chunk);
+        downloadedBytes += chunk.length;
+
+        if (totalBytes > 0) {
+          _downloadProgress[trackId] = (downloadedBytes / totalBytes)
+              .clamp(0.05, 0.99)
+              .toDouble();
+          notifyListeners();
         }
-        await probeRes.drain();
-      } catch (_) {}
-
-      final fileSink = targetFile.openWrite();
-      const chunkSize = 256 * 1024; // Safe 256KB bounded range
-      int current = 0;
-
-      while (current < totalBytes) {
-        final chunkEnd = (current + chunkSize - 1) < totalBytes
-            ? (current + chunkSize - 1)
-            : totalBytes - 1;
-
-        final chunkReq = await client.getUrl(Uri.parse(streamUrl));
-        chunkReq.headers.set('Range', 'bytes=$current-$chunkEnd');
-        final chunkRes = await chunkReq.close();
-
-        if (chunkRes.statusCode != 206 && chunkRes.statusCode != 200) {
-          await chunkRes.drain();
-          break;
-        }
-
-        await for (var chunk in chunkRes) {
-          fileSink.add(chunk);
-        }
-
-        current = chunkEnd + 1;
-        _downloadProgress[trackId] = (current / totalBytes).clamp(0.05, 0.99);
-        notifyListeners();
       }
 
       await fileSink.flush();
       await fileSink.close();
+      fileSink = null;
 
-      if (targetFile.existsSync() && targetFile.lengthSync() > 10000) {
-        final downloadedTrack = track.copyWith(
-          localPath: targetFile.path,
-          isDownloaded: true,
-          isLocal: true,
-          streamUrl: targetFile.path,
-        );
+      if (totalBytes > 0 && downloadedBytes != totalBytes) {
+        throw Exception('Download was incomplete');
+      }
 
-        _downloadedTracks.removeWhere((t) => t.id == downloadedTrack.id);
-        _downloadedTracks.insert(0, downloadedTrack);
-        await _saveDownloads();
-      } else {
+      if (!await targetFile.exists() || await targetFile.length() <= 10000) {
         throw Exception('Downloaded file was incomplete or corrupted');
       }
+
+      final downloadedTrack = track.copyWith(
+        localPath: targetFile.path,
+        isDownloaded: true,
+        isLocal: true,
+        streamUrl: targetFile.path,
+      );
+
+      _downloadedTracks.removeWhere((t) => t.id == downloadedTrack.id);
+      _downloadedTracks.insert(0, downloadedTrack);
+
+      await _saveDownloads();
+
+      _downloadProgress[trackId] = 1.0;
+      notifyListeners();
     } catch (e) {
       debugPrint('Download error for ${track.title}: $e');
+
+      if (fileSink != null) {
+        try {
+          await fileSink.close();
+        } catch (_) {}
+      }
+
+      if (targetFile != null && await targetFile.exists()) {
+        try {
+          await targetFile.delete();
+        } catch (cleanupError) {
+          debugPrint('Error cleaning up incomplete download: $cleanupError');
+        }
+      }
     } finally {
       client.close();
       _downloadProgress.remove(trackId);
