@@ -12,13 +12,12 @@ class DownloadService extends ChangeNotifier {
   final Map<String, double> _downloadProgress = {};
   final List<Track> _downloadedTracks = [];
 
+  final HttpClient Function() _httpClientFactory;
+  final Future<Directory> Function() _documentsDirectoryProvider;
+
   Map<String, double> get downloadProgress =>
       Map.unmodifiable(_downloadProgress);
   List<Track> get downloadedTracks => List.unmodifiable(_downloadedTracks);
-
-  DownloadService() {
-    _loadSavedDownloads();
-  }
 
   bool isDownloaded(String trackId) {
     return _downloadedTracks.any((t) => t.id == trackId);
@@ -30,6 +29,18 @@ class DownloadService extends ChangeNotifier {
 
   double? getProgress(String trackId) {
     return _downloadProgress[trackId];
+  }
+
+  DownloadService({
+    HttpClient Function()? httpClientFactory,
+    Future<Directory> Function()? documentsDirectoryProvider,
+    bool loadSavedDownloads = true,
+  }) : _httpClientFactory = httpClientFactory ?? HttpClient.new,
+       _documentsDirectoryProvider =
+           documentsDirectoryProvider ?? getApplicationDocumentsDirectory {
+    if (loadSavedDownloads) {
+      _loadSavedDownloads();
+    }
   }
 
   Future<void> _loadSavedDownloads() async {
@@ -69,16 +80,14 @@ class DownloadService extends ChangeNotifier {
     _downloadProgress[trackId] = 0.02;
     notifyListeners();
 
-    final client = HttpClient();
+    final client = _httpClientFactory();
     File? targetFile;
     IOSink? fileSink;
 
     try {
       String? streamUrl = track.streamUrl;
 
-      if (streamUrl.isEmpty ||
-          streamUrl.startsWith('/storage') ||
-          streamUrl.startsWith('http://127.0.0.1')) {
+      if (streamUrl.isEmpty || streamUrl.startsWith('/storage')) {
         streamUrl = await ytService.getAudioStreamUrl(
           track.id,
           queryFallback: '${track.title} ${track.artist}',
@@ -89,7 +98,7 @@ class DownloadService extends ChangeNotifier {
         throw Exception('Could not resolve audio stream URL for download');
       }
 
-      final docDir = await getApplicationDocumentsDirectory();
+      final docDir = await _documentsDirectoryProvider();
       final musicDir = Directory('${docDir.path}/offline_music');
 
       if (!await musicDir.exists()) {
