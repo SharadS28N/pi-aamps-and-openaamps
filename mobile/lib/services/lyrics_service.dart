@@ -2,15 +2,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/track.dart';
 import 'cloudflare_spotify_service.dart';
+import 'package:flutter/foundation.dart';
 
 class WordToken {
   final String word;
   final Duration offset;
 
-  WordToken({
-    required this.word,
-    required this.offset,
-  });
+  WordToken({required this.word, required this.offset});
 }
 
 class SyncedLine {
@@ -60,12 +58,20 @@ class LyricsService {
         .replaceAll(RegExp(r'video.*', caseSensitive: false), '')
         .replaceAll(RegExp(r'audio.*', caseSensitive: false), '')
         .replaceAll(RegExp(r'remaster(ed)?.*', caseSensitive: false), '')
-        .replaceAll(RegExp(r'4k|hd|music video|lyric video', caseSensitive: false), '')
+        .replaceAll(
+          RegExp(r'4k|hd|music video|lyric video', caseSensitive: false),
+          '',
+        )
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
 
-  bool _isCandidateMatch(String queriedTitle, String queriedArtist, String? candidateTitle, String? candidateArtist) {
+  bool _isCandidateMatch(
+    String queriedTitle,
+    String queriedArtist,
+    String? candidateTitle,
+    String? candidateArtist,
+  ) {
     if (candidateTitle == null || candidateTitle.isEmpty) return false;
     final cTitle = _cleanQuery(candidateTitle).toLowerCase();
     final qTitle = _cleanQuery(queriedTitle).toLowerCase();
@@ -84,7 +90,9 @@ class LyricsService {
     if (!titleMatch) return false;
 
     // Check artist if provided
-    if (queriedArtist.isNotEmpty && candidateArtist != null && candidateArtist.isNotEmpty) {
+    if (queriedArtist.isNotEmpty &&
+        candidateArtist != null &&
+        candidateArtist.isNotEmpty) {
       final cArtist = _cleanQuery(candidateArtist).toLowerCase();
       final qArtist = _cleanQuery(queriedArtist).toLowerCase();
       if (!cArtist.contains(qArtist) && !qArtist.contains(cArtist)) {
@@ -98,7 +106,8 @@ class LyricsService {
     return true;
   }
 
-  List<SyncedLine> _parseLrc(String lrcContent) {
+  @visibleForTesting
+  List<SyncedLine> parseLrc(String lrcContent) {
     final rawLines = lrcContent.split('\n');
     final parsedLines = <SyncedLine>[];
     final lineRegex = RegExp(r'\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)');
@@ -129,21 +138,35 @@ class LyricsService {
             for (final wm in wordMatches) {
               final wMin = int.tryParse(wm.group(1) ?? '0') ?? 0;
               final wSec = int.tryParse(wm.group(2) ?? '0') ?? 0;
-              final wMs = int.tryParse((wm.group(3) ?? '0').padRight(3, '0').substring(0, 3)) ?? 0;
-              final wOffset = Duration(minutes: wMin, seconds: wSec, milliseconds: wMs);
+              final wMs =
+                  int.tryParse(
+                    (wm.group(3) ?? '0').padRight(3, '0').substring(0, 3),
+                  ) ??
+                  0;
+              final wOffset = Duration(
+                minutes: wMin,
+                seconds: wSec,
+                milliseconds: wMs,
+              );
               final wText = wm.group(4) ?? '';
               wordTokens.add(WordToken(word: wText, offset: wOffset));
             }
-            content = content.replaceAll(RegExp(r'<\d{2}:\d{2}\.\d{2,3}>'), '').trim();
+            content = content
+                .replaceAll(RegExp(r'<\d{2}:\d{2}\.\d{2,3}>'), '')
+                .trim();
           } else {
             // Auto-generate interpolated word tokens across average speech tempo
             final wordsList = content.split(' ');
-            final wordStepMs = wordsList.isNotEmpty ? (1800 ~/ wordsList.length) : 300;
+            final wordStepMs = wordsList.isNotEmpty
+                ? (1800 ~/ wordsList.length)
+                : 300;
             for (int w = 0; w < wordsList.length; w++) {
-              wordTokens.add(WordToken(
-                word: wordsList[w],
-                offset: duration + Duration(milliseconds: w * wordStepMs),
-              ));
+              wordTokens.add(
+                WordToken(
+                  word: wordsList[w],
+                  offset: duration + Duration(milliseconds: w * wordStepMs),
+                ),
+              );
             }
           }
 
@@ -152,16 +175,21 @@ class LyricsService {
           if (i + 1 < rawLines.length) {
             final nextRaw = rawLines[i + 1].trim();
             if (nextRaw.startsWith('[tr]') || nextRaw.startsWith('//')) {
-              translation = nextRaw.replaceFirst(RegExp(r'^(\[tr\]|\/\/)\s*'), '');
+              translation = nextRaw.replaceFirst(
+                RegExp(r'^(\[tr\]|\/\/)\s*'),
+                '',
+              );
             }
           }
 
-          parsedLines.add(SyncedLine(
-            timestamp: duration,
-            text: content,
-            translation: translation,
-            words: wordTokens,
-          ));
+          parsedLines.add(
+            SyncedLine(
+              timestamp: duration,
+              text: content,
+              translation: translation,
+              words: wordTokens,
+            ),
+          );
         }
       }
     }
@@ -170,7 +198,11 @@ class LyricsService {
     return parsedLines;
   }
 
-  Future<LyricsData?> getLyrics(String title, String artist, {Track? track}) async {
+  Future<LyricsData?> getLyrics(
+    String title,
+    String artist, {
+    Track? track,
+  }) async {
     final cacheKey = '$title::$artist'.toLowerCase();
     if (_cache.containsKey(cacheKey)) {
       return _cache[cacheKey];
@@ -181,7 +213,8 @@ class LyricsService {
 
     // 0. Query Cloudflare Edge lyrics (Spotify & LRCLIB high-speed edge cache)
     try {
-      final edgeTrack = track ??
+      final edgeTrack =
+          track ??
           Track(
             id: '',
             title: cleanTitle,
@@ -191,9 +224,10 @@ class LyricsService {
             artworkUrl: '',
             streamUrl: '',
           );
-      final edgeLines = await CloudflareSpotifyService.instance.fetchSyncedLyrics(edgeTrack);
+      final edgeLines = await CloudflareSpotifyService.instance
+          .fetchSyncedLyrics(edgeTrack);
       if (edgeLines != null && edgeLines.isNotEmpty) {
-        final parsed = _parseLrc(edgeLines.join('\n'));
+        final parsed = parseLrc(edgeLines.join('\n'));
         if (parsed.isNotEmpty) {
           final res = LyricsData(
             trackName: cleanTitle,
@@ -214,7 +248,9 @@ class LyricsService {
       final uri = Uri.parse(
         'https://lrclib.net/api/get?track_name=${Uri.encodeComponent(cleanTitle)}&artist_name=${Uri.encodeComponent(cleanArtist)}',
       );
-      final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+      final response = await _client
+          .get(uri)
+          .timeout(const Duration(seconds: 4));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -226,7 +262,7 @@ class LyricsService {
           final plainStr = data['plainLyrics'] as String?;
 
           if (syncedStr != null && syncedStr.isNotEmpty) {
-            final parsed = _parseLrc(syncedStr);
+            final parsed = parseLrc(syncedStr);
             if (parsed.isNotEmpty) {
               final res = LyricsData(
                 trackName: trackName,
@@ -249,10 +285,12 @@ class LyricsService {
                 .toList();
             final lines = <SyncedLine>[];
             for (int i = 0; i < plainLines.length; i++) {
-              lines.add(SyncedLine(
-                timestamp: Duration(seconds: i * 5),
-                text: plainLines[i],
-              ));
+              lines.add(
+                SyncedLine(
+                  timestamp: Duration(seconds: i * 5),
+                  text: plainLines[i],
+                ),
+              );
             }
             final res = LyricsData(
               trackName: trackName,
@@ -273,7 +311,9 @@ class LyricsService {
       final searchUri = Uri.parse(
         'https://lrclib.net/api/search?q=${Uri.encodeComponent('$cleanTitle $cleanArtist')}',
       );
-      final response = await _client.get(searchUri).timeout(const Duration(seconds: 4));
+      final response = await _client
+          .get(searchUri)
+          .timeout(const Duration(seconds: 4));
       if (response.statusCode == 200) {
         final list = jsonDecode(response.body) as List<dynamic>;
         for (var item in list) {
@@ -286,7 +326,7 @@ class LyricsService {
             final plainStr = candidate['plainLyrics'] as String?;
 
             if (syncedStr != null && syncedStr.isNotEmpty) {
-              final parsed = _parseLrc(syncedStr);
+              final parsed = parseLrc(syncedStr);
               if (parsed.isNotEmpty) {
                 final res = LyricsData(
                   trackName: cTrackName,
@@ -307,10 +347,12 @@ class LyricsService {
                   .toList();
               final lines = <SyncedLine>[];
               for (int i = 0; i < plainLines.length; i++) {
-                lines.add(SyncedLine(
-                  timestamp: Duration(seconds: i * 5),
-                  text: plainLines[i],
-                ));
+                lines.add(
+                  SyncedLine(
+                    timestamp: Duration(seconds: i * 5),
+                    text: plainLines[i],
+                  ),
+                );
               }
               final res = LyricsData(
                 trackName: cTrackName,
