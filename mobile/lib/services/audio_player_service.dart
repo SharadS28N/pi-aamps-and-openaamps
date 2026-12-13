@@ -511,11 +511,23 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void reorderQueue(int oldIndex, int newIndex) {
+    // Reject invalid indices without modifying the queue.
+    if (oldIndex < 0 ||
+        oldIndex >= _queue.length ||
+        newIndex < 0 ||
+        newIndex > _queue.length) {
+      return;
+    }
+
+    if (oldIndex == newIndex) return;
+
     if (oldIndex < newIndex) {
       newIndex -= 1;
     }
+
     final item = _queue.removeAt(oldIndex);
     _queue.insert(newIndex, item);
+
     if (_queueIndex == oldIndex) {
       _queueIndex = newIndex;
     } else if (oldIndex < _queueIndex && newIndex >= _queueIndex) {
@@ -523,6 +535,7 @@ class AudioPlayerService extends ChangeNotifier {
     } else if (oldIndex > _queueIndex && newIndex <= _queueIndex) {
       _queueIndex++;
     }
+
     notifyListeners();
   }
 
