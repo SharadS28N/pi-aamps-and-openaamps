@@ -23,14 +23,14 @@ class YouTubeMusicProvider extends MusicProvider {
 
   @override
   Set<ProviderCapability> get capabilities => {
-        ProviderCapability.searchTracks,
-        ProviderCapability.searchArtists,
-        ProviderCapability.searchAlbums,
-        ProviderCapability.trackLookup,
-        ProviderCapability.sourceResolution,
-        ProviderCapability.streamRetrieval,
-        ProviderCapability.downloadSupport,
-      };
+    ProviderCapability.searchTracks,
+    ProviderCapability.searchArtists,
+    ProviderCapability.searchAlbums,
+    ProviderCapability.trackLookup,
+    ProviderCapability.sourceResolution,
+    ProviderCapability.streamRetrieval,
+    ProviderCapability.downloadSupport,
+  };
 
   @override
   Future<void> initialize() async {
@@ -39,6 +39,8 @@ class YouTubeMusicProvider extends MusicProvider {
 
   @override
   Future<List<Track>> search(String query, {int limit = 20}) async {
+    if (limit <= 0) return [];
+
     try {
       final tracks = await _yt.searchTracks(query);
       return tracks.take(limit).toList();
@@ -108,12 +110,12 @@ class LocalFilesProvider extends MusicProvider {
 
   @override
   Set<ProviderCapability> get capabilities => {
-        ProviderCapability.searchTracks,
-        ProviderCapability.trackLookup,
-        ProviderCapability.sourceResolution,
-        ProviderCapability.streamRetrieval,
-        ProviderCapability.downloadSupport,
-      };
+    ProviderCapability.searchTracks,
+    ProviderCapability.trackLookup,
+    ProviderCapability.sourceResolution,
+    ProviderCapability.streamRetrieval,
+    ProviderCapability.downloadSupport,
+  };
 
   @override
   Future<void> initialize() async {
@@ -123,12 +125,17 @@ class LocalFilesProvider extends MusicProvider {
 
   @override
   Future<List<Track>> search(String query, {int limit = 20}) async {
+    if (limit <= 0) return [];
+
     final lower = query.toLowerCase();
-    final matches = _local.localTracks.where((t) {
-      return t.title.toLowerCase().contains(lower) ||
-          t.artist.toLowerCase().contains(lower) ||
-          t.album.toLowerCase().contains(lower);
-    }).take(limit).toList();
+    final matches = _local.localTracks
+        .where((t) {
+          return t.title.toLowerCase().contains(lower) ||
+              t.artist.toLowerCase().contains(lower) ||
+              t.album.toLowerCase().contains(lower);
+        })
+        .take(limit)
+        .toList();
     return matches;
   }
 
@@ -158,9 +165,13 @@ class LocalFilesProvider extends MusicProvider {
 
 class ProviderManager extends ChangeNotifier {
   static final ProviderManager instance = ProviderManager._internal();
+
   ProviderManager._internal() {
     _registerDefaultProviders();
   }
+
+  @visibleForTesting
+  ProviderManager.forTesting();
 
   final List<MusicProvider> _providers = [];
   String _defaultProviderId = 'youtube';
@@ -192,32 +203,58 @@ class ProviderManager extends ChangeNotifier {
     return _providers.where((p) => p.id == id).firstOrNull;
   }
 
-  List<MusicProvider> getProvidersWithCapability(ProviderCapability capability) {
-    return _providers.where((p) => p.hasCapability(capability) && p.status != ProviderStatus.offline).toList();
+  List<MusicProvider> getProvidersWithCapability(
+    ProviderCapability capability,
+  ) {
+    return _providers
+        .where(
+          (p) =>
+              p.hasCapability(capability) && p.status != ProviderStatus.offline,
+        )
+        .toList();
   }
 
   Future<PlaybackSource?> resolveSourceWithFallback(Track track) async {
     // 1. Try local file if available
-    if (track.isLocal || (track.localPath != null && track.localPath!.isNotEmpty)) {
+    if (track.isLocal ||
+        (track.localPath != null && track.localPath!.isNotEmpty)) {
       final localProv = getProvider('local_storage');
+
       if (localProv != null) {
-        final source = await localProv.resolvePlaybackSource(track);
-        if (source != null) return source;
+        try {
+          final source = await localProv.resolvePlaybackSource(track);
+          if (source != null) return source;
+        } catch (e) {
+          debugPrint('Local playback resolution failed: $e');
+        }
       }
     }
 
     // 2. Try default provider
     final primary = getProvider(_defaultProviderId);
-    if (primary != null && primary.hasCapability(ProviderCapability.sourceResolution)) {
-      final source = await primary.resolvePlaybackSource(track);
-      if (source != null) return source;
+
+    if (primary != null &&
+        primary.hasCapability(ProviderCapability.sourceResolution)) {
+      try {
+        final source = await primary.resolvePlaybackSource(track);
+        if (source != null) return source;
+      } catch (e) {
+        debugPrint('Primary provider playback resolution failed: $e');
+      }
     }
 
-    // 3. Fallback to all other providers with sourceResolution
-    for (final p in _providers) {
-      if (p.id != _defaultProviderId && p.hasCapability(ProviderCapability.sourceResolution)) {
-        final source = await p.resolvePlaybackSource(track);
+    // 3. Try other providers as fallback
+    for (final provider in _providers) {
+      if (provider.id == _defaultProviderId ||
+          !provider.hasCapability(ProviderCapability.sourceResolution)) {
+        continue;
+      }
+
+      try {
+        final source = await provider.resolvePlaybackSource(track);
         if (source != null) return source;
+      } catch (e) {
+        debugPrint('Fallback provider ${provider.id} failed: $e');
       }
     }
 
