@@ -12,6 +12,10 @@ class DownloadService extends ChangeNotifier {
   final Map<String, double> _downloadProgress = {};
   final List<Track> _downloadedTracks = [];
 
+  late final Future<void> _initialization;
+
+  Future<void> get ready => _initialization;
+
   final HttpClient Function() _httpClientFactory;
   final Future<Directory> Function() _documentsDirectoryProvider;
 
@@ -38,23 +42,44 @@ class DownloadService extends ChangeNotifier {
   }) : _httpClientFactory = httpClientFactory ?? HttpClient.new,
        _documentsDirectoryProvider =
            documentsDirectoryProvider ?? getApplicationDocumentsDirectory {
-    if (loadSavedDownloads) {
-      _loadSavedDownloads();
-    }
+    _initialization = loadSavedDownloads
+        ? _loadSavedDownloads()
+        : Future<void>.value();
   }
 
   Future<void> _loadSavedDownloads() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final jsonList = prefs.getStringList('saved_downloaded_tracks') ?? [];
+
       _downloadedTracks.clear();
-      for (var str in jsonList) {
-        final map = jsonDecode(str) as Map<String, dynamic>;
-        final track = Track.fromJson(map);
-        if (track.localPath != null && File(track.localPath!).existsSync()) {
-          _downloadedTracks.add(track);
+
+      final validEntries = <String>[];
+
+      for (final str in jsonList) {
+        try {
+          final decoded = jsonDecode(str);
+
+          if (decoded is! Map<String, dynamic>) {
+            continue;
+          }
+
+          final track = Track.fromJson(decoded);
+
+          if (track.localPath != null &&
+              await File(track.localPath!).exists()) {
+            _downloadedTracks.add(track);
+            validEntries.add(str);
+          }
+        } catch (e) {
+          debugPrint('Skipping invalid saved download: $e');
         }
       }
+
+      if (validEntries.length != jsonList.length) {
+        await prefs.setStringList('saved_downloaded_tracks', validEntries);
+      }
+
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading saved downloads: $e');

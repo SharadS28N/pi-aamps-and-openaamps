@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -120,6 +121,50 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('saved_downloaded_tracks'), isEmpty);
     });
+  });
+  test('restores valid downloads and skips corrupted entries', () async {
+    final audioFile = File('${tempDirectory.path}/saved_song.m4a');
+    await audioFile.writeAsBytes(Uint8List(12000));
+
+    final savedTrack = track.copyWith(
+      localPath: audioFile.path,
+      isDownloaded: true,
+      isLocal: true,
+      streamUrl: audioFile.path,
+    );
+
+    final missingTrack = track.copyWith(
+      id: 'missing-track',
+      localPath: '${tempDirectory.path}/missing.m4a',
+      isDownloaded: true,
+      isLocal: true,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setStringList('saved_downloaded_tracks', [
+      'invalid json',
+      jsonEncode(missingTrack.toJson()),
+      jsonEncode(savedTrack.toJson()),
+    ]);
+
+    final restoringService = DownloadService(
+      documentsDirectoryProvider: () async => tempDirectory,
+      loadSavedDownloads: true,
+    );
+
+    await restoringService.ready;
+
+    expect(restoringService.downloadedTracks.length, 1);
+    expect(restoringService.downloadedTracks.first.id, savedTrack.id);
+    expect(restoringService.isDownloaded(savedTrack.id), true);
+    expect(restoringService.isDownloaded(missingTrack.id), false);
+
+    final cleanedEntries = prefs.getStringList('saved_downloaded_tracks');
+
+    expect(cleanedEntries, [jsonEncode(savedTrack.toJson())]);
+
+    restoringService.dispose();
   });
 }
 
