@@ -24,14 +24,41 @@ class _LoginViewState extends State<LoginView> {
   String? _errorMessage;
   bool _obscurePassword = true;
 
+  String? _validateEmail(String email) {
+    final trimmedEmail = email.trim();
+
+    if (trimmedEmail.isEmpty) {
+      return 'Please enter your email address.';
+    }
+
+    final emailRegex = RegExp(
+      r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$",
+    );
+
+    if (!emailRegex.hasMatch(trimmedEmail)) {
+      return 'Please enter a valid email address.';
+    }
+
+    return null;
+  }
+
   Future<void> _handleEmailLogin() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
+    final email = _emailCtrl.text.trim();
+    final emailError = _validateEmail(email);
+
+    if (emailError != null) {
+      setState(() {
+        _errorMessage = emailError;
+      });
+      return;
+    }
 
     try {
-      await AppAuthRepository.instance.signInWithEmail(_emailCtrl.text, _passCtrl.text);
+      await AppAuthRepository.instance.signInWithEmail(email, _passCtrl.text);
       if (mounted) {
         if (widget.onLoginSuccess != null) {
           widget.onLoginSuccess!();
