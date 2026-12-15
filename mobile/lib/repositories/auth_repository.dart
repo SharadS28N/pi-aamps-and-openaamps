@@ -219,7 +219,11 @@ class AppAuthRepository implements AuthRepository {
 
   // ─── Sign-In with Email/Password ───────────────────────────────────────────
   @override
+
   Future<UserProfile> signInWithEmail(String email, String password) async {
+_isExplicitSignOut = false;
+
+// Existing code continues...
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
       throw Exception('Please enter a valid email address');
@@ -268,6 +272,7 @@ class AppAuthRepository implements AuthRepository {
     required String displayName,
     List<String> preferredGenres = const [],
   }) async {
+    _isExplicitSignOut = false;
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
       throw Exception('Please provide a valid email');
@@ -342,10 +347,12 @@ class AppAuthRepository implements AuthRepository {
   // ─── Sign-In with Google ────────────────────────────────────────────────────
   @override
   Future<UserProfile> signInWithGoogle() async {
+    _isExplicitSignOut = false;
     final auth = _auth;
     if (auth == null) {
       throw Exception('Authentication service not initialized');
     }
+
 
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
@@ -420,6 +427,7 @@ class AppAuthRepository implements AuthRepository {
   // ─── Sign-In as Guest (Safe / Frictionless Zero-Setup Mode) ──────────────────
   @override
   Future<UserProfile> signInAsGuest() async {
+    _isExplicitSignOut = false;
     final guestId = 'guest_${DateTime.now().millisecondsSinceEpoch}';
     final profile = UserProfile(
       uid: guestId,
@@ -472,19 +480,33 @@ class AppAuthRepository implements AuthRepository {
   // ─── Sign-Out ────────────────────────────────────────────────────────────────
   @override
   Future<void> signOut() async {
+    // Mark this as an intentional logout.
     _isExplicitSignOut = true;
+
     try {
-      await _googleSignIn.signOut();
-    } catch (_) {}
-    try {
-      final auth = _auth;
-      if (auth != null) {
-        await auth.signOut();
-      }
-    } catch (_) {}
-    await _clearPersistedSession();
-    _currentUser = null;
-    _authStateController.add(null);
+      // Sign out from Google.
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
+
+      // Sign out from Firebase.
+      try {
+        final auth = _auth;
+        if (auth != null) {
+          await auth.signOut();
+        }
+      } catch (_) {}
+    } finally {
+      // Clear cached Google credentials.
+      _googleAccessToken = null;
+
+      // Clear the locally saved session.
+      await _clearPersistedSession();
+
+      // Reset the current user and notify listeners.
+      _currentUser = null;
+      _authStateController.add(null);
+    }
   }
 
   // ─── Update Profile ──────────────────────────────────────────────────────────
