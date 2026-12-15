@@ -42,12 +42,12 @@ class _LoginViewState extends State<LoginView> {
     return null;
   }
 
+
   Future<void> _handleEmailLogin() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
     final email = _emailCtrl.text.trim();
+    final password = _passCtrl.text;
+
+    // Validate email before starting the loading state
     final emailError = _validateEmail(email);
 
     if (emailError != null) {
@@ -57,8 +57,21 @@ class _LoginViewState extends State<LoginView> {
       return;
     }
 
+    if (password.isEmpty) {
+      setState(() {
+        _errorMessage = 'Please enter your password.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
     try {
-      await AppAuthRepository.instance.signInWithEmail(email, _passCtrl.text);
+      await AppAuthRepository.instance.signInWithEmail(email, password);
+
       if (mounted) {
         if (widget.onLoginSuccess != null) {
           widget.onLoginSuccess!();
@@ -68,12 +81,19 @@ class _LoginViewState extends State<LoginView> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = e.toString().replaceAll('Exception: ', ''));
+        setState(() {
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        });
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
+
 
 
 
