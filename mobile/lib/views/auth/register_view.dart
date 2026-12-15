@@ -26,6 +26,66 @@ class _RegisterViewState extends State<RegisterView> {
   String? _errorMessage;
   bool _obscurePassword = true;
 
+  // Password strength checks
+  bool get _hasMinLength => _passCtrl.text.length >= 8;
+
+  bool get _hasUppercase =>
+      RegExp(r'[A-Z]').hasMatch(_passCtrl.text);
+
+  bool get _hasLowercase =>
+      RegExp(r'[a-z]').hasMatch(_passCtrl.text);
+
+  bool get _hasNumber =>
+      RegExp(r'[0-9]').hasMatch(_passCtrl.text);
+
+  bool get _hasSpecialCharacter =>
+      RegExp(r'[!@#$%^&*(),.?":{}|<>_\-+=\[\]\\\/;~`]').hasMatch(_passCtrl.text);
+
+// Validate password before registration
+  String? _validatePassword(String password) {
+    if (password.length < 8) {
+      return 'Password must contain at least 8 characters.';
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(password)) {
+      return 'Password must contain an uppercase letter.';
+    }
+    if (!RegExp(r'[a-z]').hasMatch(password)) {
+      return 'Password must contain a lowercase letter.';
+    }
+    if (!RegExp(r'[0-9]').hasMatch(password)) {
+      return 'Password must contain a number.';
+    }
+    if (!RegExp(r'[!@#$%^&*(),.?":{}|<>_\-+=\[\]\\\/;~`]').hasMatch(password)) {
+      return 'Password must contain a special character.';
+    }
+
+    return null;
+  }
+
+// Display password requirement status
+  Widget _passwordRequirement(String label, bool isMet) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        children: [
+          Icon(
+            isMet ? Icons.check_circle : Icons.circle_outlined,
+            size: 14,
+            color: isMet ? Colors.greenAccent : Colors.grey,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: isMet ? Colors.greenAccent : Colors.grey,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   final List<String> _availableGenres = [
     'Rock',
     'Pop',
@@ -42,6 +102,15 @@ class _RegisterViewState extends State<RegisterView> {
   ];
 
   Future<void> _handleRegister() async {
+    final passwordError = _validatePassword(_passCtrl.text);
+
+    if (passwordError != null) {
+      setState(() {
+        _errorMessage = passwordError;
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -261,6 +330,7 @@ class _RegisterViewState extends State<RegisterView> {
                             obscureText: _obscurePassword,
                             style: const TextStyle(color: Colors.white, fontSize: 14),
                             textInputAction: TextInputAction.done,
+                            onChanged: (_) => setState(() {}),
                             decoration: const InputDecoration(
                               hintText: 'Use at least 6 characters',
                               hintStyle: TextStyle(color: Color(0xFF727272)),
@@ -279,7 +349,18 @@ class _RegisterViewState extends State<RegisterView> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 12),
+
+// Password Strength Requirements
+                  _passwordRequirement('At least 8 characters', _hasMinLength),
+                  _passwordRequirement('One uppercase letter (A-Z)', _hasUppercase),
+                  _passwordRequirement('One lowercase letter (a-z)', _hasLowercase),
+                  _passwordRequirement('One number (0-9)', _hasNumber),
+                  _passwordRequirement('One special character (!@#\$)', _hasSpecialCharacter),
+
                   const SizedBox(height: 22),
+
+// Preferred Genres Onboarding
 
                   // Preferred Genres Onboarding
                   Text(
