@@ -699,7 +699,7 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
                           ),
                         )
                       : Icon(
-                          (_isPlaying || widget.audioService.player.playing)
+                    _isPlaying
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
                           color: accent.computeLuminance() > 0.5 ? Colors.black : Colors.white,
