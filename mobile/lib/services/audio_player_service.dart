@@ -412,7 +412,15 @@ class AudioPlayerService extends ChangeNotifier {
   Stream<LoopMode> get loopModeStream => _player.loopModeStream;
   Stream<bool> get shuffleModeEnabledStream => _player.shuffleModeEnabledStream;
   Future<void> setLoopMode(LoopMode mode) => _player.setLoopMode(mode);
-  Future<void> setShuffleModeEnabled(bool enabled) => _player.setShuffleModeEnabled(enabled);
+  Future<void> setShuffleModeEnabled(bool enabled) async {
+    if (_target == AudioTarget.phoneLocal &&
+        enabled &&
+        _player.sequence.isNotEmpty) {
+      await _player.shuffle();
+    }
+
+    await _player.setShuffleModeEnabled(enabled);
+  }
 
   final Map<String, String> _resolvedStreamCache = {};
   String? getResolvedStreamUrl(String trackId) => _resolvedStreamCache[trackId];
