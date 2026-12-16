@@ -435,47 +435,51 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   // ignore: deprecated_member_use
-  ConcatenatingAudioSource _buildAudioSourceForQueue(List<Track> queueList) {
-    // ignore: deprecated_member_use
-    return ConcatenatingAudioSource(
-      useLazyPreparation: true,
-      children: queueList.map((t) {
-        if (t.localPath != null && t.localPath!.isNotEmpty) {
-          final f = File(t.localPath!);
-          if (f.existsSync()) {
-            return AudioSource.uri(
-              Uri.file(f.path),
-              tag: _mediaItemForTrack(t),
-            );
-          }
-        }
-        final localFile = _proxy.getLocalCacheFile(t.id);
-        if (localFile != null && localFile.existsSync()) {
-          return AudioSource.uri(
-            Uri.file(localFile.path),
-            tag: _mediaItemForTrack(t),
-          );
-        }
-        final streamUrl = _resolvedStreamCache[t.id];
-        if (streamUrl != null && streamUrl.isNotEmpty) {
-          return AudioSource.uri(
-            Uri.parse(streamUrl),
-            headers: const {
-              'User-Agent':
-                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-              'Referer': 'https://www.youtube.com/',
-            },
-            tag: _mediaItemForTrack(t),
-          );
-        }
-        final proxyUrl = _proxy.getTrackStreamUrl(t);
+
+  AudioSource _buildAudioSourceForTrack(Track t) {
+    if (t.localPath != null && t.localPath!.isNotEmpty) {
+      final f = File(t.localPath!);
+      if (f.existsSync()) {
         return AudioSource.uri(
-          Uri.parse(proxyUrl),
+          Uri.file(f.path),
           tag: _mediaItemForTrack(t),
         );
-      }).toList(),
+      }
+    }
+
+    final localFile = _proxy.getLocalCacheFile(t.id);
+    if (localFile != null && localFile.existsSync()) {
+      return AudioSource.uri(
+        Uri.file(localFile.path),
+        tag: _mediaItemForTrack(t),
+      );
+    }
+
+    final streamUrl = _resolvedStreamCache[t.id];
+    if (streamUrl != null && streamUrl.isNotEmpty) {
+      return AudioSource.uri(
+        Uri.parse(streamUrl),
+        headers: const {
+          'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Referer': 'https://www.youtube.com/',
+        },
+        tag: _mediaItemForTrack(t),
+      );
+    }
+
+    final proxyUrl = _proxy.getTrackStreamUrl(t);
+    return AudioSource.uri(
+      Uri.parse(proxyUrl),
+      tag: _mediaItemForTrack(t),
     );
   }
+
+// ignore: deprecated_member_use
+  List<AudioSource> _buildAudioSourcesForQueue(List<Track> queueList) {
+    return queueList.map(_buildAudioSourceForTrack).toList();
+  }
+
 
   void setQueue(List<Track> tracks, {int startIndex = 0, bool autoPlay = true}) {
     _queue.clear();
@@ -486,28 +490,61 @@ class AudioPlayerService extends ChangeNotifier {
     }
   }
 
-  void addToQueue(Track track) {
+  Future<void> addToQueue(Track track) async {
     _queue.add(track);
-    notifyListeners();
-  }
 
-  void playNext(Track track) {
-    if (_queueIndex >= 0 && _queueIndex < _queue.length) {
-      _queue.insert(_queueIndex + 1, track);
-    } else {
-      _queue.add(track);
+    if (_target == AudioTarget.phoneLocal &&
+        _player.audioSources.length == _queue.length - 1) {
+      await _player.addAudioSource(_buildAudioSourceForTrack(track));
     }
+
     notifyListeners();
   }
 
-  void removeFromQueue(int index) {
-    if (index >= 0 && index < _queue.length) {
-      _queue.removeAt(index);
-      if (index < _queueIndex) {
-        _queueIndex--;
+  Future<void> playNext(Track track) async {
+    final insertIndex =
+    (_queueIndex >= 0 && _queueIndex < _queue.length)
+        ? _queueIndex + 1
+        : _queue.length;
+
+    _queue.insert(insertIndex, track);
+
+    if (_target == AudioTarget.phoneLocal &&
+        _player.audioSources.length == _queue.length - 1) {
+      await _player.insertAudioSource(
+        insertIndex,
+        _buildAudioSourceForTrack(track),
+      );
+    }
+
+    notifyListeners();
+  }
+  Future<void> removeFromQueue(int index) async {
+    if (index < 0 || index >= _queue.length) {
+      return;
+    }
+
+    final shouldUpdatePlayer =
+        _target == AudioTarget.phoneLocal &&
+            _player.audioSources.length == _queue.length;
+
+    _queue.removeAt(index);
+
+    if (shouldUpdatePlayer) {
+      await _player.removeAudioSourceAt(index);
+    }
+
+    if (index < _queueIndex) {
+      _queueIndex--;
+    } else if (index == _queueIndex) {
+      if (_queue.isEmpty) {
+        _queueIndex = -1;
+      } else if (_queueIndex >= _queue.length) {
+        _queueIndex = _queue.length - 1;
       }
-      notifyListeners();
     }
+
+    notifyListeners();
   }
 
   void reorderQueue(int oldIndex, int newIndex) {
@@ -704,8 +741,8 @@ class AudioPlayerService extends ChangeNotifier {
         );
 
         if (_queue.length > 1) {
-          final concatenating = _buildAudioSourceForQueue(_queue);
-          await _player.setAudioSource(concatenating, initialIndex: _queueIndex);
+          final audioSources = _buildAudioSourcesForQueue(_queue);
+          await _player.setAudioSources(audioSources, initialIndex: _queueIndex);
         } else {
           await _player.setAudioSource(audioSource);
         }
@@ -756,8 +793,8 @@ class AudioPlayerService extends ChangeNotifier {
         notifyListeners();
 
         if (_queue.length > 1) {
-          final concatenating = _buildAudioSourceForQueue(_queue);
-          await _player.setAudioSource(concatenating, initialIndex: _queueIndex);
+          final audioSources = _buildAudioSourcesForQueue(_queue);
+          await _player.setAudioSources(audioSources, initialIndex: _queueIndex);
         } else {
           final desktopHeaders = {
             'User-Agent':
