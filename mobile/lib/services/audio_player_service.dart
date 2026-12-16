@@ -605,15 +605,15 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> skipToPrevious() async {
-    if (_target == AudioTarget.piSpeaker) {
+    if (currentPosition.inSeconds > 3) {
+      await seek(Duration.zero);
+    } else if (_target == AudioTarget.piSpeaker) {
       if (_queueIndex > 0 && _queue.isNotEmpty) {
         _queueIndex--;
         await playTrack(_queue[_queueIndex]);
+      } else {
+        await seek(Duration.zero);
       }
-      return;
-    }
-    if (_player.position.inSeconds > 3) {
-      await seek(Duration.zero);
     } else if (_player.hasPrevious) {
       await _player.seekToPrevious();
     } else if (_queueIndex > 0 && _queue.isNotEmpty) {
