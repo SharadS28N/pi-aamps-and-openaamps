@@ -59,12 +59,14 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration?>? _durationSub;
   StreamSubscription<PlayerState>? _stateSub;
+  StreamSubscription<LoopMode>? _loopModeSub;
   StreamSubscription<Track?>? _trackChangeSub;
 
   @override
   void initState() {
     super.initState();
     _isPlaying = widget.audioService.player.playing;
+    _loopMode = widget.audioService.loopMode;
     _isLiked = widget.audioService.isLiked(widget.track.id);
 
     _vinylController = AnimationController(
@@ -106,6 +108,13 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
         }
       }
     });
+    _loopModeSub = widget.audioService.loopModeStream.listen((mode) {
+      if (mounted) {
+        setState(() {
+          _loopMode = mode;
+        });
+      }
+    });
 
     SettingsService.instance.addListener(_onSettingsChange);
     DownloadService.instance.addListener(_onSettingsChange);
@@ -143,6 +152,7 @@ class _PlayerViewState extends State<PlayerView> with SingleTickerProviderStateM
     _trackChangeSub?.cancel();
     _vinylController.dispose();
     super.dispose();
+    _loopModeSub?.cancel();
   }
 
   String _formatDuration(Duration d) {
