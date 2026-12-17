@@ -398,17 +398,63 @@ class _LibraryViewState extends State<LibraryView> {
                       );
                     },
                   ),
+
                   IconButton(
                     icon: const Icon(Icons.delete_outline_rounded, color: Colors.white38),
                     tooltip: 'Delete Playlist',
                     onPressed: () {
-                      setState(() {
-                        _userPlaylists.removeWhere((p) => p['id'] == playlist['id']);
-                      });
-                      _saveUserPlaylists();
-                      Navigator.pop(sheetCtx);
+                      showDialog(
+                        context: sheetCtx,
+                        builder: (dialogCtx) => AlertDialog(
+                          backgroundColor: const Color(0xFF202020),
+                          title: const Text(
+                            'Delete Playlist?',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          content: Text(
+                            'Are you sure you want to delete "${playlist['name']}"? This action cannot be undone.',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () {
+                                Navigator.pop(dialogCtx);
+                              },
+                              child: const Text(
+                                'Cancel',
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.red,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () async {
+                                setState(() {
+                                  _userPlaylists.removeWhere(
+                                        (p) => p['id'] == playlist['id'],
+                                  );
+                                });
+
+                                await _saveUserPlaylists();
+
+                                if (!dialogCtx.mounted) return;
+
+                                Navigator.pop(dialogCtx);
+
+                                if (!sheetCtx.mounted) return;
+
+                                Navigator.pop(sheetCtx);
+                              },
+                              child: const Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      );
                     },
                   ),
+
                 ],
               ),
               const SizedBox(height: 16),
