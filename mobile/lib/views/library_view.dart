@@ -595,26 +595,115 @@ class _LibraryViewState extends State<LibraryView> {
                   child: const Text('No tracks in this playlist yet. Tap "+ Add Track" to add songs.', style: TextStyle(color: Colors.white38, fontSize: 13)),
                 )
               else
+
                 ...tracks.map((track) => ListTile(
-                      contentPadding: const EdgeInsets.symmetric(vertical: 2),
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.network(track.artworkUrl, width: 42, height: 42, fit: BoxFit.cover),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 2),
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      track.artworkUrl,
+                      width: 42,
+                      height: 42,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  title: Text(
+                    track.title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    track.artist,
+                    style: const TextStyle(
+                      color: Color(0xFFA1A1AA),
+                      fontSize: 12,
+                    ),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.redAccent,
+                          size: 22,
+                        ),
+                        tooltip: 'Remove Track',
+                        onPressed: () async {
+                          final shouldRemove = await showDialog<bool>(
+                            context: sheetCtx,
+                            builder: (dialogCtx) => AlertDialog(
+                              backgroundColor: const Color(0xFF202020),
+                              title: const Text(
+                                'Remove Track?',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                              content: Text(
+                                'Remove "${track.title}" from this playlist?',
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialogCtx, false),
+                                  child: const Text(
+                                    'Cancel',
+                                    style: TextStyle(color: Colors.white70),
+                                  ),
+                                ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.red,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: () => Navigator.pop(dialogCtx, true),
+                                  child: const Text('Remove'),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (shouldRemove != true || !sheetCtx.mounted) return;
+
+                          tracks.removeWhere((t) => t.id == track.id);
+
+                          final trackJsonList =
+                          playlist['tracks'] as List<dynamic>?;
+
+                          trackJsonList?.removeWhere(
+                                (item) =>
+                            item is Map && item['id'] == track.id,
+                          );
+
+                          await _saveUserPlaylists();
+
+                          if (!sheetCtx.mounted) return;
+
+                          setSheetState(() {});
+                          setState(() {});
+                        },
                       ),
-                      title: Text(track.title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
-                      subtitle: Text(track.artist, style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 12)),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 26),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.play_circle_fill_rounded,
+                          color: Colors.white,
+                          size: 26,
+                        ),
                         onPressed: () {
                           Navigator.pop(sheetCtx);
                           widget.onPlayTrack(track);
                         },
                       ),
-                      onTap: () {
-                        Navigator.pop(sheetCtx);
-                        widget.onPlayTrack(track);
-                      },
-                    )),
+                    ],
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    widget.onPlayTrack(track);
+                  },
+                )),
+
             ],
           ),
         ),
