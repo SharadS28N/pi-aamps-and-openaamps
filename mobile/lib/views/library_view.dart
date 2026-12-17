@@ -97,84 +97,159 @@ class _LibraryViewState extends State<LibraryView> {
     } catch (_) {}
   }
 
+
   void _showCreatePlaylistDialog(BuildContext parentContext) {
     final nameController = TextEditingController();
+    String? validationError;
+
     showDialog(
       context: parentContext,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: const Color(0xFF18181B),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(Icons.playlist_add_rounded, color: Colors.white),
-            SizedBox(width: 8),
-            Text('Create New Playlist', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: TextField(
-          controller: nameController,
-          autofocus: true,
-          style: const TextStyle(color: Colors.white, fontSize: 14),
-          decoration: InputDecoration(
-            hintText: 'e.g. Midnight Drive, Lo-Fi Chill',
-            hintStyle: const TextStyle(color: Colors.white38),
-            filled: true,
-            fillColor: Colors.white.withValues(alpha: 0.06),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF18181B),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-        ),
-        actions: [
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: Colors.white24),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            icon: const Icon(Icons.queue_music_rounded, size: 14),
-            label: const Text('Use AI Generator', style: TextStyle(fontSize: 12)),
-            onPressed: () {
-              Navigator.pop(dialogCtx);
-              showModalBottomSheet(
-                context: parentContext,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (context) => AiPlaylistMakerModal(onPlayTrack: widget.onPlayTrack),
-              );
+          title: const Row(
+            children: [
+              Icon(Icons.playlist_add_rounded, color: Colors.white),
+              SizedBox(width: 8),
+              Text(
+                'Create New Playlist',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          content: TextField(
+            controller: nameController,
+            autofocus: true,
+            style: const TextStyle(color: Colors.white, fontSize: 14),
+            onChanged: (_) {
+              if (validationError != null) {
+                setDialogState(() {
+                  validationError = null;
+                });
+              }
             },
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            decoration: InputDecoration(
+              hintText: 'e.g. Midnight Drive, Lo-Fi Chill',
+              hintStyle: const TextStyle(color: Colors.white38),
+              errorText: validationError,
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.06),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
             ),
-            onPressed: () {
-              final name = nameController.text.trim();
-              if (name.isNotEmpty) {
+          ),
+          actions: [
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white24),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.queue_music_rounded, size: 14),
+              label: const Text(
+                'Use AI Generator',
+                style: TextStyle(fontSize: 12),
+              ),
+              onPressed: () {
+                Navigator.pop(dialogCtx);
+                showModalBottomSheet(
+                  context: parentContext,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => AiPlaylistMakerModal(
+                    onPlayTrack: widget.onPlayTrack,
+                  ),
+                );
+              },
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () async {
+                final name = nameController.text.trim();
+
+                if (name.isEmpty) {
+                  setDialogState(() {
+                    validationError = 'Playlist name cannot be empty.';
+                  });
+                  return;
+                }
+
+                final alreadyExists = _userPlaylists.any(
+                      (playlist) =>
+                  (playlist['name'] as String? ?? '')
+                      .trim()
+                      .toLowerCase() ==
+                      name.toLowerCase(),
+                );
+
+                if (alreadyExists) {
+                  setDialogState(() {
+                    validationError = 'A playlist with this name already exists.';
+                  });
+                  return;
+                }
+
                 final newPl = {
                   'id': 'pl_${DateTime.now().millisecondsSinceEpoch}',
                   'name': name,
                   'desc': 'User curated playlist',
                   'tracks': <Map<String, dynamic>>[],
                 };
+
                 setState(() {
                   _userPlaylists.add(newPl);
                 });
-                _saveUserPlaylists();
+
+                await _saveUserPlaylists();
+
+                if (!mounted) return;
+
                 Navigator.pop(dialogCtx);
-                AppAlert.show(parentContext, 'Created playlist "$name"', icon: Icons.playlist_add_check_rounded, isSuccess: true);
-              }
-            },
-            child: const Text('Create', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
+
+                AppAlert.show(
+                  parentContext,
+                  'Created playlist "$name"',
+                  icon: Icons.playlist_add_check_rounded,
+                  isSuccess: true,
+                );
+              },
+              child: const Text(
+                'Create',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
       ),
-    );
+    ).then((_) {
+      nameController.dispose();
+    });
   }
+
 
   void _showCustomPlaylistDetails(Map<String, dynamic> playlist) {
     final rawTracks = (playlist['tracks'] as List<dynamic>? ?? []);
