@@ -488,20 +488,102 @@ class _LibraryViewState extends State<LibraryView> {
                     ),
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Add Track'),
-                    onPressed: () {
+
+                    onPressed: () async {
                       final available = widget.localAudioService.localTracks;
-                      if (available.isNotEmpty) {
-                        final toAdd = available.firstWhere(
-                          (t) => !tracks.any((pt) => pt.id == t.id),
-                          orElse: () => available.first,
+
+                      if (available.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('No local tracks available.'),
+                          ),
                         );
-                        final trackJsonList = (playlist['tracks'] as List<dynamic>);
-                        trackJsonList.add(toAdd.toJson());
-                        _saveUserPlaylists();
-                        setSheetState(() {});
-                        setState(() {});
+                        return;
                       }
+
+                      final selectedTrack = await showDialog<Track>(
+                        context: sheetCtx,
+                        builder: (dialogCtx) => AlertDialog(
+                          backgroundColor: const Color(0xFF202020),
+                          title: const Text(
+                            'Choose a Track',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          content: SizedBox(
+                            width: double.maxFinite,
+                            height: 320,
+                            child: ListView.builder(
+                              shrinkWrap: true,
+                              itemCount: available.length,
+                              itemBuilder: (context, index) {
+                                final track = available[index];
+                                final alreadyAdded =
+                                tracks.any((t) => t.id == track.id);
+
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(
+                                    Icons.music_note_rounded,
+                                    color: Colors.white70,
+                                  ),
+                                  title: Text(
+                                    track.title,
+                                    style: const TextStyle(color: Colors.white),
+                                  ),
+                                  subtitle: Text(
+                                    track.artist,
+                                    style: const TextStyle(color: Colors.white54),
+                                  ),
+                                  trailing: Icon(
+                                    alreadyAdded
+                                        ? Icons.check_circle
+                                        : Icons.add_circle_outline,
+                                    color: alreadyAdded
+                                        ? Colors.green
+                                        : Colors.white,
+                                  ),
+                                  enabled: !alreadyAdded,
+                                  onTap: alreadyAdded
+                                      ? null
+                                      : () {
+                                    Navigator.pop(dialogCtx, track);
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dialogCtx),
+                              child: const Text(
+                                'Cancel',
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (selectedTrack == null || !sheetCtx.mounted) return;
+
+                      if (tracks.any((t) => t.id == selectedTrack.id)) return;
+
+                      final trackJsonList =
+                      (playlist['tracks'] as List<dynamic>? ?? <dynamic>[]);
+
+                      playlist['tracks'] = trackJsonList;
+                      trackJsonList.add(selectedTrack.toJson());
+
+                      tracks.add(selectedTrack);
+
+                      await _saveUserPlaylists();
+
+                      if (!sheetCtx.mounted) return;
+
+                      setSheetState(() {});
+                      setState(() {});
                     },
+
                   ),
                 ],
               ),
