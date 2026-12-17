@@ -226,7 +226,7 @@ class _LibraryViewState extends State<LibraryView> {
 
                 await _saveUserPlaylists();
 
-                if (!mounted) return;
+                if (!dialogCtx.mounted) return;
 
                 Navigator.pop(dialogCtx);
 
@@ -250,6 +250,102 @@ class _LibraryViewState extends State<LibraryView> {
     });
   }
 
+
+  void _showRenamePlaylistDialog(
+      BuildContext sheetCtx,
+      Map<String, dynamic> playlist,
+      StateSetter setSheetState,
+      ) {
+    final nameController = TextEditingController(
+      text: playlist['name'] as String? ?? '',
+    );
+
+    String? validationError;
+
+    showDialog(
+      context: sheetCtx,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF202020),
+          title: const Text(
+            'Rename Playlist',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: TextField(
+            controller: nameController,
+            autofocus: true,
+            style: const TextStyle(color: Colors.white),
+            onChanged: (_) {
+              setDialogState(() {
+                validationError = null;
+              });
+            },
+            decoration: InputDecoration(
+              hintText: 'Enter playlist name',
+              hintStyle: const TextStyle(color: Colors.white38),
+              errorText: validationError,
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: Colors.white38),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final newName = nameController.text.trim();
+
+                if (newName.isEmpty) {
+                  setDialogState(() {
+                    validationError = 'Playlist name cannot be empty.';
+                  });
+                  return;
+                }
+
+                final alreadyExists = _userPlaylists.any(
+                      (p) =>
+                  p['id'] != playlist['id'] &&
+                      (p['name'] as String? ?? '')
+                          .trim()
+                          .toLowerCase() ==
+                          newName.toLowerCase(),
+                );
+
+                if (alreadyExists) {
+                  setDialogState(() {
+                    validationError =
+                    'A playlist with this name already exists.';
+                  });
+                  return;
+                }
+
+                setState(() {
+                  playlist['name'] = newName;
+                });
+
+                setSheetState(() {});
+
+                await _saveUserPlaylists();
+
+                if (!dialogCtx.mounted) return;
+
+                Navigator.pop(dialogCtx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    ).then((_) {
+      nameController.dispose();
+    });
+  }
 
   void _showCustomPlaylistDetails(Map<String, dynamic> playlist) {
     final rawTracks = (playlist['tracks'] as List<dynamic>? ?? []);
@@ -290,6 +386,17 @@ class _LibraryViewState extends State<LibraryView> {
                         Text('${tracks.length} tracks • Custom Playlist', style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 12)),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_rounded, color: Colors.white70),
+                    tooltip: 'Rename Playlist',
+                    onPressed: () {
+                      _showRenamePlaylistDialog(
+                        sheetCtx,
+                        playlist,
+                        setSheetState,
+                      );
+                    },
                   ),
                   IconButton(
                     icon: const Icon(Icons.delete_outline_rounded, color: Colors.white38),
