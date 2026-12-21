@@ -179,8 +179,22 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
   }
 
   void _performSearch([String? explicitQuery]) async {
-    final raw = (explicitQuery ?? _searchController.text).trim();
+    final rawInput = explicitQuery ?? _searchController.text;
+
+    // Normalize whitespace and validate the search query
+    final raw = rawInput.trim().replaceAll(RegExp(r'\s+'), ' ');
+
     if (raw.isEmpty) return;
+
+    if (raw.length > 100) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Search query cannot exceed 100 characters.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     FocusScope.of(context).unfocus();
 
