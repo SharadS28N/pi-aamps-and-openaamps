@@ -334,18 +334,39 @@ class _SearchViewState extends State<SearchView>
     }
   }
 
+  int _getSearchRelevance(Track track) {
+    final query = _activeSearchQuery.toLowerCase().trim();
+    final title = track.title.toLowerCase().trim();
+    final artist = track.artist.toLowerCase().trim();
+
+    if (query.isEmpty) return 0;
+
+    if (title == query) return 5;
+    if (title.startsWith(query)) return 4;
+    if (title.contains(query)) return 3;
+    if (artist == query) return 2;
+    if (artist.contains(query)) return 1;
+
+    return 0;
+  }
+
   void _updateFilteredResults() {
     if (_selectedSourceFilter == 'Spotify') {
-      _searchResults = List.from(_spotifyResults);
+      _searchResults = List<Track>.from(_spotifyResults);
     } else if (_selectedSourceFilter == 'YouTube Music') {
-      _searchResults = List.from(_youtubeResults);
+      _searchResults = List<Track>.from(_youtubeResults);
     } else {
       final combined = <Track>[];
       final maxLen = max(_spotifyResults.length, _youtubeResults.length);
+
       for (int i = 0; i < maxLen; i++) {
-        if (i < _spotifyResults.length) combined.add(_spotifyResults[i]);
+        if (i < _spotifyResults.length) {
+          combined.add(_spotifyResults[i]);
+        }
+
         if (i < _youtubeResults.length) {
           final ytTrack = _youtubeResults[i];
+
           final alreadyExists = combined.any(
             (t) =>
                 t.title.toLowerCase().trim() ==
@@ -353,13 +374,29 @@ class _SearchViewState extends State<SearchView>
                 t.artist.toLowerCase().trim() ==
                     ytTrack.artist.toLowerCase().trim(),
           );
+
           if (!alreadyExists) {
             combined.add(ytTrack);
           }
         }
       }
+
       _searchResults = combined;
     }
+
+    final rankedResults = _searchResults.asMap().entries.toList();
+
+    rankedResults.sort((a, b) {
+      final relevanceComparison = _getSearchRelevance(
+        b.value,
+      ).compareTo(_getSearchRelevance(a.value));
+
+      if (relevanceComparison != 0) return relevanceComparison;
+
+      return a.key.compareTo(b.key);
+    });
+
+    _searchResults = rankedResults.map((entry) => entry.value).toList();
   }
 
   void _clearSearch() {
