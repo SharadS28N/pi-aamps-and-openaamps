@@ -222,6 +222,18 @@ class _SearchViewState extends State<SearchView>
     });
   }
 
+  Future<void> _clearSearchHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.remove(_searchHistoryKey);
+
+    if (!mounted) return;
+
+    setState(() {
+      _searchHistory = [];
+    });
+  }
+
   Future<void> _performSearch([String? explicitQuery]) async {
     final rawInput = explicitQuery ?? _searchController.text;
 
@@ -502,15 +514,27 @@ class _SearchViewState extends State<SearchView>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(bottom: 10),
-          child: Text(
-            'Recent Searches',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Recent Searches',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              TextButton(
+                onPressed: _clearSearchHistory,
+                child: const Text(
+                  'Clear',
+                  style: TextStyle(color: Color(0xFF9999A3), fontSize: 12),
+                ),
+              ),
+            ],
           ),
         ),
         SizedBox(
