@@ -21,7 +21,8 @@ class SearchView extends StatefulWidget {
   State<SearchView> createState() => _SearchViewState();
 }
 
-class _SearchViewState extends State<SearchView> with SingleTickerProviderStateMixin {
+class _SearchViewState extends State<SearchView>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   final YoutubeService _ytService = YoutubeService();
   late TabController _tabController;
@@ -178,15 +179,25 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
     _tabController = TabController(length: 2, vsync: this);
   }
 
-  void _performSearch([String? explicitQuery]) async {
+  Future<void> _performSearch([String? explicitQuery]) async {
     final rawInput = explicitQuery ?? _searchController.text;
 
-    // Normalize whitespace and validate the search query
-    final raw = rawInput.trim().replaceAll(RegExp(r'\s+'), ' ');
+    // Normalize whitespace
+    final normalizedQuery = rawInput.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-    if (raw.isEmpty) return;
+    // Validate empty input
+    if (normalizedQuery.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a song, artist, or genre to search.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
-    if (raw.length > 100) {
+    // Validate maximum query length
+    if (normalizedQuery.length > 100) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Search query cannot exceed 100 characters.'),
@@ -198,17 +209,29 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
 
     FocusScope.of(context).unfocus();
 
-    // Natural Query and Typo Parsing (e.g., 'songs by The Weeknd', 'blinding lites', etc.)
-    final parsed = NaturalQueryParser.instance.parse(raw);
-    final cleanTerm = parsed.cleanSearchTerm.isNotEmpty ? parsed.cleanSearchTerm : raw;
+    // Parse natural language queries and correct common typos
+    final parsed = NaturalQueryParser.instance.parse(normalizedQuery);
+    final cleanTerm = parsed.cleanSearchTerm.isNotEmpty
+        ? parsed.cleanSearchTerm
+        : normalizedQuery;
+
+    if (!mounted) return;
+
+    // Update the search field without unnecessarily resetting its cursor
+    if (_searchController.text != cleanTerm) {
+      _searchController.value = TextEditingValue(
+        text: cleanTerm,
+        selection: TextSelection.collapsed(offset: cleanTerm.length),
+      );
+    }
 
     setState(() {
       _isLoading = true;
       _activeSearchQuery = cleanTerm;
-      _searchController.text = cleanTerm;
     });
 
     String searchQuery = cleanTerm;
+
     if (!searchQuery.toLowerCase().contains('audio') &&
         !searchQuery.toLowerCase().contains('song') &&
         !searchQuery.toLowerCase().contains('track') &&
@@ -219,12 +242,20 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
     try {
       final futures = await Future.wait([
         _ytService.searchTracks(searchQuery).catchError((_) => <Track>[]),
-        CloudflareSpotifyService.instance.search(cleanTerm).catchError((_) => {'tracks': <Track>[]}),
+        CloudflareSpotifyService.instance
+            .search(cleanTerm)
+            .catchError((_) => {'tracks': <Track>[]}),
       ]);
 
-      final ytTracks = (futures[0] as List<Track>).map((t) => t.copyWith(codec: 'YT Hi-Res')).toList();
+      final ytTracks = (futures[0] as List<Track>)
+          .map((t) => t.copyWith(codec: 'YT Hi-Res'))
+          .toList();
+
       final spotData = futures[1] as Map<String, dynamic>;
-      final spotTracks = ((spotData['tracks'] as List<Track>?) ?? []).map((t) => t.copyWith(codec: 'Spotify')).toList();
+
+      final spotTracks = ((spotData['tracks'] as List<Track>?) ?? [])
+          .map((t) => t.copyWith(codec: 'Spotify'))
+          .toList();
 
       if (mounted) {
         setState(() {
@@ -235,7 +266,9 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -251,9 +284,13 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
         if (i < _spotifyResults.length) combined.add(_spotifyResults[i]);
         if (i < _youtubeResults.length) {
           final ytTrack = _youtubeResults[i];
-          final alreadyExists = combined.any((t) =>
-              t.title.toLowerCase().trim() == ytTrack.title.toLowerCase().trim() &&
-              t.artist.toLowerCase().trim() == ytTrack.artist.toLowerCase().trim());
+          final alreadyExists = combined.any(
+            (t) =>
+                t.title.toLowerCase().trim() ==
+                    ytTrack.title.toLowerCase().trim() &&
+                t.artist.toLowerCase().trim() ==
+                    ytTrack.artist.toLowerCase().trim(),
+          );
           if (!alreadyExists) {
             combined.add(ytTrack);
           }
@@ -285,7 +322,10 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final accent = SettingsService.instance.accentColor;
-    final isSearching = _searchResults.isNotEmpty || _isLoading || _activeSearchQuery.isNotEmpty;
+    final isSearching =
+        _searchResults.isNotEmpty ||
+        _isLoading ||
+        _activeSearchQuery.isNotEmpty;
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -315,7 +355,10 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                         const SizedBox(height: 16),
                         Text(
                           'Discovering "$_activeSearchQuery"...',
-                          style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 13),
+                          style: const TextStyle(
+                            color: Color(0xFFA1A1AA),
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
@@ -332,7 +375,9 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                         decoration: BoxDecoration(
                           color: const Color(0xFF121216),
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.06),
+                          ),
                         ),
                         child: TabBar(
                           controller: _tabController,
@@ -348,8 +393,14 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                           dividerColor: Colors.transparent,
                           labelColor: Colors.white,
                           unselectedLabelColor: const Color(0xFF71717A),
-                          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.normal, fontSize: 13),
+                          labelStyle: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                          unselectedLabelStyle: const TextStyle(
+                            fontWeight: FontWeight.normal,
+                            fontSize: 13,
+                          ),
                           tabs: const [
                             Tab(
                               iconMargin: EdgeInsets.only(bottom: 2),
@@ -397,18 +448,26 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
       child: TextField(
         controller: _searchController,
         style: const TextStyle(color: Colors.white, fontSize: 14),
-        onSubmitted: (val) => _performSearch(),
+        onSubmitted: (val) => _performSearch(val),
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
           hintText: 'Search songs, pure artists, or genres',
           hintStyle: const TextStyle(color: Color(0xFF71717A), fontSize: 13),
-          prefixIcon: const Icon(Icons.search_rounded, color: Colors.white70, size: 20),
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            color: Colors.white70,
+            size: 20,
+          ),
           suffixIcon: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_searchController.text.isNotEmpty)
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Colors.white54, size: 18),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white54,
+                    size: 18,
+                  ),
                   tooltip: 'Clear search',
                   onPressed: _clearSearch,
                 ),
@@ -423,14 +482,21 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                 onPressed: () => _openVoiceAndHumSearch(context, accent),
               ),
               IconButton(
-                icon: const Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 20),
+                icon: const Icon(
+                  Icons.arrow_forward_rounded,
+                  color: Colors.white70,
+                  size: 20,
+                ),
                 tooltip: 'Search',
                 onPressed: () => _performSearch(),
               ),
             ],
           ),
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
         ),
       ),
     );
@@ -456,7 +522,11 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
             Spacer(),
             Text(
               'Spotify & YT',
-              style: TextStyle(color: Color(0xFF1DB954), fontSize: 11, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: Color(0xFF1DB954),
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
         ),
@@ -467,15 +537,35 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             children: [
-              _buildTrendingPill('Top 50 Global', Icons.show_chart_rounded, const Color(0xFF1DB954)),
+              _buildTrendingPill(
+                'Top 50 Global',
+                Icons.show_chart_rounded,
+                const Color(0xFF1DB954),
+              ),
               const SizedBox(width: 8),
-              _buildTrendingPill('Viral 50 Global', Icons.trending_up_rounded, const Color(0xFF1DB954)),
+              _buildTrendingPill(
+                'Viral 50 Global',
+                Icons.trending_up_rounded,
+                const Color(0xFF1DB954),
+              ),
               const SizedBox(width: 8),
-              _buildTrendingPill("Today's Top Hits", Icons.whatshot_rounded, const Color(0xFFFF5252)),
+              _buildTrendingPill(
+                "Today's Top Hits",
+                Icons.whatshot_rounded,
+                const Color(0xFFFF5252),
+              ),
               const SizedBox(width: 8),
-              _buildTrendingPill('YouTube Music Trending', Icons.play_circle_fill_rounded, const Color(0xFFFF5252)),
+              _buildTrendingPill(
+                'YouTube Music Trending',
+                Icons.play_circle_fill_rounded,
+                const Color(0xFFFF5252),
+              ),
               const SizedBox(width: 8),
-              _buildTrendingPill('Lo-Fi Chill Beats', Icons.headphones_rounded, const Color(0xFFD980FA)),
+              _buildTrendingPill(
+                'Lo-Fi Chill Beats',
+                Icons.headphones_rounded,
+                const Color(0xFFD980FA),
+              ),
             ],
           ),
         ),
@@ -543,7 +633,11 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Icon(genre['icon'] as IconData, color: cardAccent, size: 20),
+                        Icon(
+                          genre['icon'] as IconData,
+                          color: cardAccent,
+                          size: 20,
+                        ),
                         Icon(
                           Icons.north_east_rounded,
                           color: Colors.white.withValues(alpha: 0.3),
@@ -607,11 +701,16 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                 onTap: () => _performSearch('$era official audio'),
                 borderRadius: BorderRadius.circular(19),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF16161E),
                     borderRadius: BorderRadius.circular(19),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
                   ),
                   child: Center(
                     child: Text(
@@ -685,11 +784,16 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
               },
               borderRadius: BorderRadius.circular(14),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF141418),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -698,7 +802,7 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                       child: Text(
                         '$rank',
                         style: const TextStyle(
-                           color: Color(0xFF71717A),
+                          color: Color(0xFF71717A),
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -717,7 +821,11 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                           width: 44,
                           height: 44,
                           color: const Color(0xFF22222A),
-                          child: const Icon(Icons.music_note_rounded, color: Colors.white38, size: 20),
+                          child: const Icon(
+                            Icons.music_note_rounded,
+                            color: Colors.white38,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ),
@@ -739,7 +847,10 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                           const SizedBox(height: 3),
                           Text(
                             track.artist,
-                            style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 11.5),
+                            style: const TextStyle(
+                              color: Color(0xFFA1A1AA),
+                              fontSize: 11.5,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -747,12 +858,20 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 28),
+                      icon: const Icon(
+                        Icons.play_circle_fill_rounded,
+                        color: Colors.white,
+                        size: 28,
+                      ),
                       tooltip: 'Play',
                       onPressed: () => widget.onPlayTrack(track),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.more_vert_rounded, color: Colors.white38, size: 18),
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        color: Colors.white38,
+                        size: 18,
+                      ),
                       tooltip: 'Options',
                       onPressed: () => _showTrackModal(context, track),
                     ),
@@ -779,7 +898,8 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
           height: 105,
           child: Builder(
             builder: (context) {
-              final artists = ArtistMetadataService.instance.getDynamicArtists();
+              final artists = ArtistMetadataService.instance
+                  .getDynamicArtists();
               return ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: artists.length,
@@ -809,7 +929,10 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
             fallbackUrl: imageUrl,
             size: 64,
             isCircle: true,
-            border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1.5),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.15),
+              width: 1.5,
+            ),
           ),
           const SizedBox(height: 6),
           SizedBox(
@@ -819,7 +942,11 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w500),
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -837,11 +964,22 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
           children: [
             Text(
               'Results for "$_activeSearchQuery"',
-              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             TextButton.icon(
-              icon: const Icon(Icons.close_rounded, size: 14, color: Colors.white70),
-              label: const Text('Clear', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              icon: const Icon(
+                Icons.close_rounded,
+                size: 14,
+                color: Colors.white70,
+              ),
+              label: const Text(
+                'Clear',
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
               onPressed: _clearSearch,
             ),
           ],
@@ -853,11 +991,23 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
           physics: const BouncingScrollPhysics(),
           child: Row(
             children: [
-              _buildSourceChip('All', 'All Dual-Engine (${_spotifyResults.length + _youtubeResults.length})', accent),
+              _buildSourceChip(
+                'All',
+                'All Dual-Engine (${_spotifyResults.length + _youtubeResults.length})',
+                accent,
+              ),
               const SizedBox(width: 8),
-              _buildSourceChip('Spotify', 'Spotify (${_spotifyResults.length})', const Color(0xFF1DB954)),
+              _buildSourceChip(
+                'Spotify',
+                'Spotify (${_spotifyResults.length})',
+                const Color(0xFF1DB954),
+              ),
               const SizedBox(width: 8),
-              _buildSourceChip('YouTube Music', 'YouTube Music (${_youtubeResults.length})', const Color(0xFFFF5252)),
+              _buildSourceChip(
+                'YouTube Music',
+                'YouTube Music (${_youtubeResults.length})',
+                const Color(0xFFFF5252),
+              ),
             ],
           ),
         ),
@@ -868,11 +1018,25 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.music_off_rounded, color: Colors.white38, size: 48),
+                  const Icon(
+                    Icons.music_off_rounded,
+                    color: Colors.white38,
+                    size: 48,
+                  ),
                   const SizedBox(height: 12),
-                  const Text('No pure music tracks found', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'No pure music tracks found',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const SizedBox(height: 6),
-                  const Text('Try searching with an artist name or song title', style: TextStyle(color: Color(0xFF71717A), fontSize: 12)),
+                  const Text(
+                    'Try searching with an artist name or song title',
+                    style: TextStyle(color: Color(0xFF71717A), fontSize: 12),
+                  ),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
@@ -899,13 +1063,22 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                   decoration: BoxDecoration(
                     color: const Color(0xFF141418),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
                   ),
                   child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
                     onTap: () {
                       widget.onPlayTrack(track);
-                      AppAlert.show(context, 'Playing "${track.title}"', icon: Icons.play_arrow_rounded);
+                      AppAlert.show(
+                        context,
+                        'Playing "${track.title}"',
+                        icon: Icons.play_arrow_rounded,
+                      );
                     },
                     leading: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
@@ -918,13 +1091,21 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                           width: 48,
                           height: 48,
                           color: const Color(0xFF22222A),
-                          child: const Icon(Icons.music_note_rounded, color: Colors.white54, size: 24),
+                          child: const Icon(
+                            Icons.music_note_rounded,
+                            color: Colors.white54,
+                            size: 24,
+                          ),
                         ),
                       ),
                     ),
                     title: Text(
                       track.title,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -932,55 +1113,111 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                       children: [
                         if (track.codec.contains('Spotify')) ...[
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1.5,
+                            ),
                             margin: const EdgeInsets.only(right: 6),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1DB954).withValues(alpha: 0.15),
+                              color: const Color(
+                                0xFF1DB954,
+                              ).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: const Color(0xFF1DB954).withValues(alpha: 0.4), width: 0.6),
+                              border: Border.all(
+                                color: const Color(
+                                  0xFF1DB954,
+                                ).withValues(alpha: 0.4),
+                                width: 0.6,
+                              ),
                             ),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.graphic_eq_rounded, color: Color(0xFF1DB954), size: 10),
+                                Icon(
+                                  Icons.graphic_eq_rounded,
+                                  color: Color(0xFF1DB954),
+                                  size: 10,
+                                ),
                                 SizedBox(width: 3),
-                                Text('SPOTIFY', style: TextStyle(color: Color(0xFF1DB954), fontSize: 9, fontWeight: FontWeight.bold)),
+                                Text(
+                                  'SPOTIFY',
+                                  style: TextStyle(
+                                    color: Color(0xFF1DB954),
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
                         ] else ...[
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1.5,
+                            ),
                             margin: const EdgeInsets.only(right: 6),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFF0000).withValues(alpha: 0.15),
+                              color: const Color(
+                                0xFFFF0000,
+                              ).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: const Color(0xFFFF0000).withValues(alpha: 0.4), width: 0.6),
+                              border: Border.all(
+                                color: const Color(
+                                  0xFFFF0000,
+                                ).withValues(alpha: 0.4),
+                                width: 0.6,
+                              ),
                             ),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.play_arrow_rounded, color: Color(0xFFFF5252), size: 10),
+                                Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: Color(0xFFFF5252),
+                                  size: 10,
+                                ),
                                 SizedBox(width: 2),
-                                Text('YT MUSIC', style: TextStyle(color: Color(0xFFFF5252), fontSize: 9, fontWeight: FontWeight.bold)),
+                                Text(
+                                  'YT MUSIC',
+                                  style: TextStyle(
+                                    color: Color(0xFFFF5252),
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
                         ],
-                        if (track.canvasUrl != null && track.canvasUrl!.isNotEmpty)
+                        if (track.canvasUrl != null &&
+                            track.canvasUrl!.isNotEmpty)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1.5,
+                            ),
                             margin: const EdgeInsets.only(right: 6),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text('CANVAS', style: TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.bold)),
+                            child: const Text(
+                              'CANVAS',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         Expanded(
                           child: Text(
                             track.artist,
-                            style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 12),
+                            style: const TextStyle(
+                              color: Color(0xFFA1A1AA),
+                              fontSize: 12,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -991,12 +1228,20 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 30),
+                          icon: const Icon(
+                            Icons.play_circle_fill_rounded,
+                            color: Colors.white,
+                            size: 30,
+                          ),
                           tooltip: 'Play',
                           onPressed: () => widget.onPlayTrack(track),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.more_vert_rounded, color: Colors.white54, size: 18),
+                          icon: const Icon(
+                            Icons.more_vert_rounded,
+                            color: Colors.white54,
+                            size: 18,
+                          ),
                           tooltip: 'Options',
                           onPressed: () => _showTrackModal(context, track),
                         ),
@@ -1024,7 +1269,9 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: isSel ? chipColor.withValues(alpha: 0.18) : const Color(0xFF141418),
+          color: isSel
+              ? chipColor.withValues(alpha: 0.18)
+              : const Color(0xFF141418),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSel ? chipColor : Colors.white.withValues(alpha: 0.08),
@@ -1061,7 +1308,11 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
             const SizedBox(width: 6),
             Text(
               title,
-              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),
@@ -1114,24 +1365,51 @@ class _SearchViewState extends State<SearchView> with SingleTickerProviderStateM
                       width: 44,
                       height: 44,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const Icon(Icons.music_note_rounded, color: Colors.white),
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.music_note_rounded,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
-                  title: Text(track.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                  subtitle: Text(track.artist, style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 12)),
+                  title: Text(
+                    track.title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    track.artist,
+                    style: const TextStyle(
+                      color: Color(0xFFA1A1AA),
+                      fontSize: 12,
+                    ),
+                  ),
                 ),
                 const Divider(color: Colors.white12),
                 ListTile(
-                  leading: const Icon(Icons.play_arrow_rounded, color: Colors.white),
-                  title: const Text('Play Now', style: TextStyle(color: Colors.white)),
+                  leading: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                  ),
+                  title: const Text(
+                    'Play Now',
+                    style: TextStyle(color: Colors.white),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     widget.onPlayTrack(track);
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.download_rounded, color: Color(0xFFA1A1AA)),
-                  title: const Text('Download for Offline', style: TextStyle(color: Colors.white)),
+                  leading: const Icon(
+                    Icons.download_rounded,
+                    color: Color(0xFFA1A1AA),
+                  ),
+                  title: const Text(
+                    'Download for Offline',
+                    style: TextStyle(color: Colors.white),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     DownloadService.instance.downloadTrack(track, _ytService);
@@ -1165,10 +1443,12 @@ class _VoiceAndHumRecognitionSheet extends StatefulWidget {
   });
 
   @override
-  State<_VoiceAndHumRecognitionSheet> createState() => _VoiceAndHumRecognitionSheetState();
+  State<_VoiceAndHumRecognitionSheet> createState() =>
+      _VoiceAndHumRecognitionSheetState();
 }
 
-class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionSheet>
+class _VoiceAndHumRecognitionSheetState
+    extends State<_VoiceAndHumRecognitionSheet>
     with SingleTickerProviderStateMixin {
   final AudioRecognitionService _recService = AudioRecognitionService.instance;
   late AnimationController _pulseController;
@@ -1255,7 +1535,9 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
 
   @override
   Widget build(BuildContext context) {
-    final effectiveAccent = widget.accentColor == Colors.white ? const Color(0xFF10B981) : widget.accentColor;
+    final effectiveAccent = widget.accentColor == Colors.white
+        ? const Color(0xFF10B981)
+        : widget.accentColor;
     final isListening = _recService.isListening;
     final lastResult = _recService.lastResult;
 
@@ -1289,9 +1571,19 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _buildModePill('Voice Search', !_isHumMode, () => _switchMode(false), effectiveAccent),
+                  _buildModePill(
+                    'Voice Search',
+                    !_isHumMode,
+                    () => _switchMode(false),
+                    effectiveAccent,
+                  ),
                   const SizedBox(width: 10),
-                  _buildModePill('Hum & Melody', _isHumMode, () => _switchMode(true), effectiveAccent),
+                  _buildModePill(
+                    'Hum & Melody',
+                    _isHumMode,
+                    () => _switchMode(true),
+                    effectiveAccent,
+                  ),
                 ],
               ),
               const SizedBox(height: 26),
@@ -1316,7 +1608,9 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                         height: 108 + (_smoothLevel * 30),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: effectiveAccent.withValues(alpha: 0.15 + (_smoothLevel * 0.18)),
+                          color: effectiveAccent.withValues(
+                            alpha: 0.15 + (_smoothLevel * 0.18),
+                          ),
                           border: Border.all(
                             color: effectiveAccent.withValues(alpha: 0.35),
                             width: 1.5,
@@ -1327,22 +1621,31 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                     // Inner Core
                     ScaleTransition(
                       scale: Tween<double>(begin: 0.95, end: 1.05).animate(
-                        CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+                        CurvedAnimation(
+                          parent: _pulseController,
+                          curve: Curves.easeInOut,
+                        ),
                       ),
                       child: Container(
                         width: 86,
                         height: 86,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: isListening ? const Color(0xFF1A1A24) : const Color(0xFF141418),
+                          color: isListening
+                              ? const Color(0xFF1A1A24)
+                              : const Color(0xFF141418),
                           border: Border.all(
-                            color: isListening ? effectiveAccent : Colors.white24,
+                            color: isListening
+                                ? effectiveAccent
+                                : Colors.white24,
                             width: 2,
                           ),
                           boxShadow: isListening
                               ? [
                                   BoxShadow(
-                                    color: effectiveAccent.withValues(alpha: 0.4),
+                                    color: effectiveAccent.withValues(
+                                      alpha: 0.4,
+                                    ),
                                     blurRadius: 20,
                                     spreadRadius: 2,
                                   ),
@@ -1351,8 +1654,12 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                         ),
                         child: Center(
                           child: Icon(
-                            _isHumMode ? Icons.graphic_eq_rounded : Icons.mic_rounded,
-                            color: isListening ? effectiveAccent : Colors.white70,
+                            _isHumMode
+                                ? Icons.graphic_eq_rounded
+                                : Icons.mic_rounded,
+                            color: isListening
+                                ? effectiveAccent
+                                : Colors.white70,
                             size: 36,
                           ),
                         ),
@@ -1369,13 +1676,18 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: List.generate(7, (index) {
                     final factor = sin((index + 1) * 0.6).abs();
-                    final barHeight = (10 + (_smoothLevel * 32 * factor)).clamp(8.0, 42.0);
+                    final barHeight = (10 + (_smoothLevel * 32 * factor)).clamp(
+                      8.0,
+                      42.0,
+                    );
                     return Container(
                       margin: const EdgeInsets.symmetric(horizontal: 3),
                       width: 4,
                       height: barHeight,
                       decoration: BoxDecoration(
-                        color: effectiveAccent.withValues(alpha: 0.65 + (factor * 0.35)),
+                        color: effectiveAccent.withValues(
+                          alpha: 0.65 + (factor * 0.35),
+                        ),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     );
@@ -1406,33 +1718,59 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
               if (!_isHumMode && _recService.liveTranscript.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF1E1E26),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: effectiveAccent.withValues(alpha: 0.4)),
+                    border: Border.all(
+                      color: effectiveAccent.withValues(alpha: 0.4),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.check_circle_outline_rounded, color: Colors.white70, size: 18),
+                      const Icon(
+                        Icons.check_circle_outline_rounded,
+                        color: Colors.white70,
+                        size: 18,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           _recService.liveTranscript,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: effectiveAccent,
                           foregroundColor: Colors.black,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                         ),
                         onPressed: () {
-                          widget.onQueryRecognized(_recService.liveTranscript.trim());
+                          widget.onQueryRecognized(
+                            _recService.liveTranscript.trim(),
+                          );
                         },
-                        child: const Text('Search', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                        child: const Text(
+                          'Search',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -1447,7 +1785,10 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                   decoration: BoxDecoration(
                     color: const Color(0xFF181822),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: effectiveAccent.withValues(alpha: 0.6), width: 1.2),
+                    border: Border.all(
+                      color: effectiveAccent.withValues(alpha: 0.6),
+                      width: 1.2,
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: effectiveAccent.withValues(alpha: 0.2),
@@ -1471,7 +1812,10 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                                 width: 52,
                                 height: 52,
                                 color: const Color(0xFF22222E),
-                                child: const Icon(Icons.music_note_rounded, color: Colors.white70),
+                                child: const Icon(
+                                  Icons.music_note_rounded,
+                                  color: Colors.white70,
+                                ),
                               ),
                             ),
                           ),
@@ -1483,9 +1827,14 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                                 Row(
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
                                       decoration: BoxDecoration(
-                                        color: effectiveAccent.withValues(alpha: 0.18),
+                                        color: effectiveAccent.withValues(
+                                          alpha: 0.18,
+                                        ),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
@@ -1502,13 +1851,20 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                                 const SizedBox(height: 4),
                                 Text(
                                   lastResult.track.title,
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 Text(
                                   lastResult.track.artist,
-                                  style: const TextStyle(color: Color(0xFFA1A1AA), fontSize: 12),
+                                  style: const TextStyle(
+                                    color: Color(0xFFA1A1AA),
+                                    fontSize: 12,
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -1525,11 +1881,24 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: effectiveAccent,
                                 foregroundColor: Colors.black,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
                               ),
-                              icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                              label: const Text('Play Now', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 20,
+                              ),
+                              label: const Text(
+                                'Play Now',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
                               onPressed: () {
                                 widget.onPlayTrack(lastResult.track);
                               },
@@ -1540,13 +1909,24 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.white,
                               side: const BorderSide(color: Colors.white24),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 10,
+                                horizontal: 14,
+                              ),
                             ),
                             onPressed: () {
                               widget.onQueryRecognized(lastResult.track.title);
                             },
-                            child: const Text('Search', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                            child: const Text(
+                              'Search',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -1562,7 +1942,11 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                 alignment: Alignment.centerLeft,
                 child: Text(
                   _isHumMode ? 'Quick Melodic Cues' : 'Voice Query Examples',
-                  style: const TextStyle(color: Color(0xFF71717A), fontSize: 12, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: Color(0xFF71717A),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1585,15 +1969,23 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
                     },
                     borderRadius: BorderRadius.circular(14),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF181820),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.08),
+                        ),
                       ),
                       child: Text(
                         _isHumMode ? 'Hum "$song"' : song,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11.5,
+                        ),
                       ),
                     ),
                   );
@@ -1607,7 +1999,12 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
     );
   }
 
-  Widget _buildModePill(String title, bool isSelected, VoidCallback onTap, Color accent) {
+  Widget _buildModePill(
+    String title,
+    bool isSelected,
+    VoidCallback onTap,
+    Color accent,
+  ) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -1632,4 +2029,3 @@ class _VoiceAndHumRecognitionSheetState extends State<_VoiceAndHumRecognitionShe
     );
   }
 }
-
