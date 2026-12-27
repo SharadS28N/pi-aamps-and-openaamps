@@ -11,6 +11,7 @@ import '../services/query_parser.dart';
 import '../widgets/artist_portrait.dart';
 import '../widgets/app_alert.dart';
 import '../services/cloudflare_spotify_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SearchView extends StatefulWidget {
   final Function(Track) onPlayTrack;
@@ -32,6 +33,10 @@ class _SearchViewState extends State<SearchView>
   String _selectedSourceFilter = 'All';
   bool _isLoading = false;
   String _activeSearchQuery = '';
+
+  List<String> _searchHistory = [];
+  static const String _searchHistoryKey = 'search_history_v1';
+  static const int _maxSearchHistory = 10;
 
   // Algorithmic curated recommendations
   final List<Track> _curatedQuickPicks = [
@@ -177,6 +182,44 @@ class _SearchViewState extends State<SearchView>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _loadSearchHistory();
+  }
+
+  Future<void> _loadSearchHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final history = prefs.getStringList(_searchHistoryKey) ?? [];
+
+    if (!mounted) return;
+
+    setState(() {
+      _searchHistory = history;
+    });
+  }
+
+  Future<void> _saveSearchHistory(String query) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final updatedHistory = List<String>.from(_searchHistory);
+
+    // Remove duplicates so the newest search appears first.
+    updatedHistory.removeWhere(
+      (item) => item.toLowerCase() == query.toLowerCase(),
+    );
+
+    updatedHistory.insert(0, query);
+
+    // Keep only the 10 most recent searches.
+    if (updatedHistory.length > _maxSearchHistory) {
+      updatedHistory.removeRange(_maxSearchHistory, updatedHistory.length);
+    }
+
+    await prefs.setStringList(_searchHistoryKey, updatedHistory);
+
+    if (!mounted) return;
+
+    setState(() {
+      _searchHistory = updatedHistory;
+    });
   }
 
   Future<void> _performSearch([String? explicitQuery]) async {
@@ -214,6 +257,13 @@ class _SearchViewState extends State<SearchView>
     final cleanTerm = parsed.cleanSearchTerm.isNotEmpty
         ? parsed.cleanSearchTerm
         : normalizedQuery;
+
+    if (!mounted) return;
+    try {
+      await _saveSearchHistory(cleanTerm);
+    } catch (_) {
+      // Search should still work if saving history fails.
+    }
 
     if (!mounted) return;
 
@@ -335,9 +385,15 @@ class _SearchViewState extends State<SearchView>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top Search Bar (Spacious, airy Spotify pill)
+              // Top Search Bar
               _buildSearchBar(accent),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+
+              // Recent Searches
+              if (!isSearching && _searchHistory.isNotEmpty) ...[
+                _buildRecentSearches(),
+                const SizedBox(height: 16),
+              ],
 
               // Content Area
               if (_isLoading)
@@ -434,6 +490,77 @@ class _SearchViewState extends State<SearchView>
           ),
         ),
       ),
+    );
+  }
+
+  // --- RECENT SEARCHES WIDGET ---
+  Widget _buildRecentSearches() {
+    if (_searchHistory.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 10),
+          child: Text(
+            'Recent Searches',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 38,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _searchHistory.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final query = _searchHistory[index];
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _performSearch(query),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF18181F),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.history_rounded,
+                        color: Color(0xFF9999A3),
+                        size: 15,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        query,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
