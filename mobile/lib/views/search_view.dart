@@ -1213,7 +1213,7 @@ class _SearchViewState extends State<SearchView>
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'No pure music tracks found',
+                    'No results found',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 15,
@@ -1222,7 +1222,7 @@ class _SearchViewState extends State<SearchView>
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Try searching with an artist name or song title',
+                    'We couldn’t find. Try another song or artist.',
                     style: TextStyle(color: Color(0xFF71717A), fontSize: 12),
                   ),
                   const SizedBox(height: 16),
